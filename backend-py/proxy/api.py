@@ -23,7 +23,7 @@ async def media_archive():
             res = await client.get(
                 f'https://archive.org/wayback/available?url={url}&timestamp={date}',
                 follow_redirects=True,
-                timeout=30
+                timeout=5
             )
         except Exception:
             return {}, 404
@@ -44,16 +44,24 @@ async def media_archive():
 @api_proxy.get('/url')
 async def media_proxy():
     """Proxy media file"""
+    cache = current_app.cache
     url = request.args.get("url")
+    fail_key = f"E-{url}"
+
+    if cache.get(fail_key):
+        return {}, 404
 
     async with httpx.AsyncClient() as client:
         try:
-            res = await client.get(url, follow_redirects=True, timeout=30)
+            res = await client.get(url, follow_redirects=True, timeout=5)
             if res.status_code == 200:
-                return Response(res.content,
-                                content_type=res.headers['content-type'],
-                                status=res.status_code)
+                return Response(
+                    res.content,
+                    content_type=res.headers.get('content-type', 'application/octet-stream'),
+                    status=res.status_code
+                )
         except Exception:
-            return {}, 404
+            pass
 
+    cache.set(fail_key, True)
     return {}, 404

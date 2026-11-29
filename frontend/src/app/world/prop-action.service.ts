@@ -6,6 +6,7 @@ import {
   catchError,
   EMPTY,
   forkJoin,
+  from,
   interval,
   mergeMap,
   of,
@@ -56,15 +57,31 @@ export class PropActionService {
   private readonly propSvc = inject(PropService)
   private readonly http = inject(HttpClient)
   private readonly workerSvc = inject(WorkerService)
+  private proxyPictureQueue = new Subject<{
+    prop: Group
+    remote: string
+    fallbackArchive: boolean
+  }>()
   private archiveApiQueue = new Subject<{
     prop: Group
     url: string
     type: string
     volume?: number
   }>()
-  private maxParallelApiCalls = 3
+  private maxParallelApiCalls = 2
 
   constructor() {
+    this.proxyPictureQueue
+      .asObservable()
+      .pipe(
+        mergeMap(
+          ({prop, remote, fallbackArchive}) =>
+            this.loadRemotePicture(prop, remote, fallbackArchive),
+          this.maxParallelApiCalls
+        )
+      )
+      .subscribe()
+
     this.archiveApiQueue
       .asObservable()
       .pipe(
@@ -514,28 +531,38 @@ export class PropActionService {
     if (!this.hasTaggedMaterial(prop, PICTURE_TAG)) {
       return
     }
-    let remote = ''
     if (this.remoteUrl.test(url)) {
-      remote = url
-      url = `${environment.url.mediaProxy}${url}`
-    } else {
-      url = `${this.propSvc.resPath()}/${url}`
+      this.proxyPictureQueue.next({prop, remote: url, fallbackArchive})
+      return
     }
-    this.textureLoader.load(
-      url,
-      (picture) => this.pictureToProp(prop, picture),
-      null,
-      () => {
-        // Error, usually 404
-        if (remote && fallbackArchive && this.settings.get('archivedMedia')) {
+    this.textureLoader.load(`${this.propSvc.resPath()}/${url}`, (picture) =>
+      this.pictureToProp(prop, picture)
+    )
+  }
+
+  private loadRemotePicture(
+    prop: Group,
+    remote: string,
+    fallbackArchive: boolean
+  ) {
+    if (prop.parent == null) {
+      return EMPTY
+    }
+    return from(
+      this.textureLoader.loadAsync(`${environment.url.mediaProxy}${remote}`)
+    ).pipe(
+      tap((picture) => this.pictureToProp(prop, picture)),
+      catchError(() => {
+        if (fallbackArchive && this.settings.get('archivedMedia')) {
           // Send to archive queue
           this.archiveApiQueue.next({
-            prop: prop,
+            prop,
             url: remote,
             type: 'picture'
           })
         }
-      }
+        return EMPTY
+      })
     )
   }
 

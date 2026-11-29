@@ -5,6 +5,12 @@ from quart import json
 from db import db, db_required
 from user.model import authorized_users
 
+DEFAULT_CLOUD = {
+    "texture": "", "mask": "", "tile": 1,
+    "speed_x": 0, "speed_z": 0, "opacity": 0
+}
+
+
 class World:
     """World class"""
     def __init__(self, world_id):
@@ -27,7 +33,12 @@ class World:
         self._sky = {
             "skybox": "",
             "top_color": [0, 0, 0], "north_color": [0, 0, 0], "east_color": [0, 0, 0],
-            "south_color": [0, 0, 0], "west_color": [0, 0, 0], "bottom_color": [0, 0, 0]
+            "south_color": [0, 0, 0], "west_color": [0, 0, 0], "bottom_color": [0, 0, 0],
+            "clouds": {
+                "layer1": dict(DEFAULT_CLOUD),
+                "layer2": dict(DEFAULT_CLOUD),
+                "layer3": dict(DEFAULT_CLOUD)
+            }
         }
         self._terrain = {
             "enabled": False,
@@ -61,7 +72,11 @@ class World:
             self._path = world_data['path']
             self._entry = world_data.get('entry', self._entry)
             self._light.update(world_data.get('light', {}))
-            self._sky.update(world_data.get('sky', {}))
+            sky_data = world_data.get('sky', {})
+            clouds_data = sky_data.get('clouds', {})
+            self._sky.update({k: v for k, v in sky_data.items() if k != 'clouds'})
+            for layer in ('layer1', 'layer2', 'layer3'):
+                self._sky['clouds'][layer].update(clouds_data.get(layer, {}))
             self._terrain.update(world_data.get('terrain', {}))
             self._water.update(world_data.get('water', {}))
 

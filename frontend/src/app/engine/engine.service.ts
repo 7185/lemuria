@@ -1,5 +1,11 @@
 import type {ElementRef} from '@angular/core'
-import type {DirectionalLight, LOD, Sprite, Vector3Like} from 'three'
+import type {
+  DirectionalLight,
+  LOD,
+  MeshBasicMaterial,
+  Sprite,
+  Vector3Like
+} from 'three'
 import {inject, Service, signal} from '@angular/core'
 import {toObservable} from '@angular/core/rxjs-interop'
 import {fromEvent, timer} from 'rxjs'
@@ -130,6 +136,8 @@ export class EngineService {
   private dirLight: DirectionalLight
   private fog = new Fog(0)
   private skybox: Group
+  private skyNode: Group
+  private cloudsNode: Group
   private hoveredObject: Group
   private player = new Player()
 
@@ -293,6 +301,9 @@ export class EngineService {
     this.skybox = new Group()
     this.skybox.scale.set(500, 500, 500)
     this.skybox.name = 'skybox'
+    this.skyNode = new Group()
+    this.cloudsNode = new Group()
+    this.skybox.add(this.skyNode, this.cloudsNode)
     this.worldNode.add(this.skybox)
 
     this.refreshLights(this.maxLights())
@@ -481,13 +492,21 @@ export class EngineService {
   }
 
   setSkybox(skybox: Group) {
-    if (!this.skybox) {
+    if (!this.skyNode) {
       return
     }
-    disposeGroupMaterials(this.skybox)
-    disposeGroupGeometries(this.skybox)
-    this.skybox.clear()
-    this.skybox.add(skybox)
+    disposeGroupMaterials(this.skyNode)
+    disposeGroupGeometries(this.skyNode)
+    this.skyNode.clear()
+    this.skyNode.add(skybox)
+  }
+
+  setClouds(clouds: Group) {
+    if (!this.cloudsNode || this.cloudsNode.children[0] === clouds) {
+      return
+    }
+    this.cloudsNode.clear()
+    this.cloudsNode.add(clouds)
   }
 
   removeObject(group: Group) {
@@ -825,7 +844,31 @@ export class EngineService {
       this.updateSound()
     }
 
+    this.animateClouds()
     this.moveUsers()
+  }
+
+  private animateClouds() {
+    const clouds = this.cloudsNode?.children[0]
+    if (!clouds) {
+      return
+    }
+    const dt = this.deltaSinceLastFrame * 0.01
+    for (const child of clouds.children) {
+      if (!child.visible) {
+        continue
+      }
+      const mat = (child as Mesh).material as MeshBasicMaterial
+      const {speedX, speedZ} = child.userData
+      if (mat.map) {
+        mat.map.offset.x = (mat.map.offset.x + speedX * dt) % 1
+        mat.map.offset.y = (mat.map.offset.y + speedZ * dt) % 1
+      }
+      if (mat.alphaMap) {
+        mat.alphaMap.offset.x = (mat.alphaMap.offset.x + speedX * dt) % 1
+        mat.alphaMap.offset.y = (mat.alphaMap.offset.y + speedZ * dt) % 1
+      }
+    }
   }
 
   private resize(): void {

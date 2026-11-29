@@ -1,3 +1,21 @@
+export interface CloudLayer {
+  texture?: string
+  mask?: string
+  tile?: number
+  speed_x?: number
+  speed_z?: number
+  opacity?: number
+}
+
+const defaultCloudLayer = (): CloudLayer => ({
+  texture: '',
+  mask: '',
+  tile: 1,
+  speed_x: 0,
+  speed_z: 0,
+  opacity: 0
+})
+
 export class World {
   id?: number
   name?: string
@@ -11,6 +29,11 @@ export class World {
     south_color?: number[]
     west_color?: number[]
     bottom_color?: number[]
+    clouds?: {
+      layer1?: CloudLayer
+      layer2?: CloudLayer
+      layer3?: CloudLayer
+    }
   }
   entry?: string = '0N 0W'
   gravity?: number = 1
@@ -62,7 +85,12 @@ export class World {
       east_color: [0, 0, 0],
       south_color: [0, 0, 0],
       west_color: [0, 0, 0],
-      bottom_color: [0, 0, 0]
+      bottom_color: [0, 0, 0],
+      clouds: {
+        layer1: defaultCloudLayer(),
+        layer2: defaultCloudLayer(),
+        layer3: defaultCloudLayer()
+      }
     }
     this.terrain = {
       enabled: false,
@@ -81,7 +109,19 @@ export class World {
     }
     Object.assign(this, params, {
       light: Object.assign(this.light, params.light),
-      sky: Object.assign(this.sky, params.sky),
+      sky: Object.assign(this.sky, params.sky, {
+        clouds: {
+          layer1: Object.assign(
+            defaultCloudLayer(),
+            params.sky?.clouds?.layer1
+          ),
+          layer2: Object.assign(
+            defaultCloudLayer(),
+            params.sky?.clouds?.layer2
+          ),
+          layer3: Object.assign(defaultCloudLayer(), params.sky?.clouds?.layer3)
+        }
+      }),
       terrain: Object.assign(this.terrain, params.terrain),
       water: Object.assign(this.water, params.water)
     })

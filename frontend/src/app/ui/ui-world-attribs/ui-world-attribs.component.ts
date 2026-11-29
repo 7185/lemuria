@@ -8,6 +8,7 @@ import {MatSlider, MatSliderThumb} from '@angular/material/slider'
 import {MatTab, MatTabGroup, MatTabLabel} from '@angular/material/tabs'
 import {FaIconComponent} from '@fortawesome/angular-fontawesome'
 import {
+  faCloud,
   faMound,
   faPanorama,
   faSun,
@@ -49,7 +50,7 @@ import {WorldService} from '../../world/world.service'
   styleUrl: './ui-world-attribs.component.scss'
 })
 export class UiWorldAttribsComponent {
-  protected readonly icon = {faMound, faPanorama, faSun, faWater}
+  protected readonly icon = {faCloud, faMound, faPanorama, faSun, faWater}
   protected readonly skySvc = inject(SkyService)
   private readonly engineSvc = inject(EngineService)
   private readonly terrainSvc = inject(TerrainService)

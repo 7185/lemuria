@@ -6,7 +6,7 @@ import {ProxyService} from './proxy.service.js'
 @Module({
   imports: [
     HttpModule.register({
-      timeout: 30000,
+      timeout: 5000,
       maxRedirects: 3
     })
   ],

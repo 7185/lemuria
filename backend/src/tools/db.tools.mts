@@ -47,6 +47,24 @@ const worldAttr: Record<number, string> = {
   85: 'sky.bottom_color.r',
   86: 'sky.bottom_color.g',
   87: 'sky.bottom_color.b',
+  88: 'sky.clouds.layer1.texture',
+  89: 'sky.clouds.layer1.mask',
+  90: 'sky.clouds.layer1.tile',
+  91: 'sky.clouds.layer1.speed_x',
+  92: 'sky.clouds.layer1.speed_z',
+  93: 'sky.clouds.layer1.opacity',
+  94: 'sky.clouds.layer2.texture',
+  95: 'sky.clouds.layer2.mask',
+  96: 'sky.clouds.layer2.tile',
+  97: 'sky.clouds.layer2.speed_x',
+  98: 'sky.clouds.layer2.speed_z',
+  99: 'sky.clouds.layer2.opacity',
+  100: 'sky.clouds.layer3.texture',
+  101: 'sky.clouds.layer3.mask',
+  102: 'sky.clouds.layer3.tile',
+  103: 'sky.clouds.layer3.speed_x',
+  104: 'sky.clouds.layer3.speed_z',
+  105: 'sky.clouds.layer3.opacity',
   111: 'water.texture_top',
   112: 'water.opacity',
   113: 'water.color.r',
@@ -58,7 +76,6 @@ const worldAttr: Record<number, string> = {
   130: 'terrain.ambient',
   131: 'terrain.diffuse',
   132: 'water.under_view',
-  139: 'gravity',
   141: 'terrain.offset'
 }
 
@@ -134,7 +151,8 @@ const parseAtdump = async (attrFile: string): Promise<any> => {
       const colorIndex = 'rgb'.indexOf(lastKey)
       target[colorIndex] = parseInt(value)
     } else {
-      target[lastKey] = isNaN(Number(value)) ? value : Number(value)
+      target[lastKey] =
+        value === '' || isNaN(Number(value)) ? value : Number(value)
     }
   }
 
@@ -149,9 +167,11 @@ async function* loadAtdump(filePath: string): AsyncGenerator<[number, string]> {
     crlfDelay: Infinity
   })
   for await (const line of lines) {
-    const parts = line.split(' ', 2)
-    if (parts[0] === 'atdump') continue
-    yield [parseInt(parts[0]), parts[1].trim()]
+    const sep = line.indexOf(' ')
+    if (sep === -1) continue
+    const key = line.slice(0, sep)
+    if (key === 'atdump') continue
+    yield [parseInt(key), line.slice(sep + 1).trim()]
   }
 
   await fileHandle.close()

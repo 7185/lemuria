@@ -5,14 +5,19 @@ import {inject, Service, signal} from '@angular/core'
 import {toObservable} from '@angular/core/rxjs-interop'
 import {
   catchError,
+  combineLatest,
   debounceTime,
   EMPTY,
+  filter,
   finalize,
   firstValueFrom,
   from,
   map,
   mergeMap,
+  of,
+  startWith,
   Subject,
+  switchMap,
   take,
   throwError,
   toArray
@@ -173,6 +178,35 @@ export class WorldService {
       this.terrainSvc.getTerrainPages(position.x, position.z, 1, this.worldId())
     })
 
+    // Reload avatars whenever the resource path changes, and sync on world change
+    const avatarsByPath = toObservable(this.propSvc.path).pipe(
+      filter(Boolean),
+      switchMap((path) => {
+        this.avatarList = []
+        this.ownAvatar.set(null)
+        for (const user of [...this.engineSvc.users()]) {
+          this.engineSvc.removeUser(user)
+        }
+        return this.getAvatars(path).pipe(startWith(null))
+      })
+    )
+    combineLatest([
+      avatarsByPath,
+      toObservable(this.worldId).pipe(filter(Boolean))
+    ]).subscribe(([list, worldId]) => {
+      if (list == null) {
+        return
+      }
+      this.avatarList = list
+      const avatarMap = new Map<number, number>(
+        this.settings.get('avatar') || []
+      )
+      const avatarId = avatarMap.get(worldId) || 0
+      this.ownAvatar.set(avatarId < list.length ? avatarId : 0)
+      // Force list update to create users now that avatars are known
+      this.userSvc.userList.set([...this.userSvc.userList()])
+    })
+
     // User list change
     toObservable(this.userSvc.userList).subscribe((userList) => {
       for (const user of this.engineSvc.users()) {
@@ -240,50 +274,20 @@ export class WorldService {
     })
   }
 
-  getAvatars(path: string) {
-    const list: Avatar[] = []
-    let [readImp, readExp] = [false, false]
+  getAvatars(path: string): Observable<Avatar[]> {
     return this.http
-      .get(`${path}/avatars/avatars.dat`, {responseType: 'text'})
+      .get(`${path}/avatars/avatars.dat`, {responseType: 'arraybuffer'})
       .pipe(
-        map((fileContent: string) => {
-          fileContent.split('\n').forEach((line: string) => {
-            line = line.trim()
-            const i = list.length - 1
-            if (line === 'avatar') {
-              list.push({
-                name: '',
-                geometry: '',
-                implicit: new Map<string, string>(),
-                explicit: new Map<string, string>()
-              })
-              return
-            }
-            if (line.startsWith('name=')) {
-              list[i].name = line.substring(5)
-            } else if (line.startsWith('geometry=')) {
-              list[i].geometry = line.substring(9)
-            } else if (line.startsWith('beginimp')) {
-              readImp = true
-            } else if (line.startsWith('endimp')) {
-              readImp = false
-            } else if (line.startsWith('beginexp')) {
-              readExp = true
-            } else if (line.startsWith('endexp')) {
-              readExp = false
-            } else {
-              const values = line.split('=')
-              if ((!readImp && !readExp) || values.length !== 2) {
-                return
-              }
-              list[i][readImp ? 'implicit' : 'explicit'].set(
-                values[0],
-                values[1]
-              )
-            }
-          })
-          return list
-        })
+        map((buffer) => {
+          let content: string
+          try {
+            content = new TextDecoder('utf-8', {fatal: true}).decode(buffer)
+          } catch {
+            content = new TextDecoder('windows-1252').decode(buffer)
+          }
+          return this.parseAvatars(content)
+        }),
+        catchError(() => of([]))
       )
   }
 
@@ -331,6 +335,55 @@ export class WorldService {
       world: this.worldName,
       position: posToStringYaw(this.engineSvc.position[0], this.engineSvc.yaw)
     }
+  }
+
+  private parseAvatars(fileContent: string): Avatar[] {
+    const list: Avatar[] = []
+    let current: Avatar | null = null
+    let mode: 'implicit' | 'explicit' | null = null
+
+    for (const rawLine of fileContent.split(/\r?\n/)) {
+      const line = rawLine.trim()
+      if (!line || line.startsWith('#') || line.startsWith(';')) {
+        continue
+      }
+      const lower = line.toLowerCase()
+      if (lower === 'avatar') {
+        current = {
+          name: '',
+          geometry: '',
+          implicit: new Map(),
+          explicit: new Map()
+        }
+        list.push(current)
+        mode = null
+      } else if (!current) {
+        continue
+      } else if (lower === 'endavatar') {
+        current = mode = null
+      } else if (lower === 'beginimp' || lower === 'beginexp') {
+        mode = lower === 'beginimp' ? 'implicit' : 'explicit'
+      } else if (lower === 'endimp' || lower === 'endexp') {
+        mode = null
+      } else {
+        const eq = line.indexOf('=')
+        if (eq === -1) continue
+        const key = line.slice(0, eq).trim()
+        const value = line.slice(eq + 1).trim()
+        if (!key || !value) continue
+        if (mode) {
+          current[mode].set(
+            mode === 'implicit' ? key.toLowerCase() : key,
+            value
+          )
+        } else if (key.toLowerCase() === 'name') {
+          current.name = value
+        } else if (key.toLowerCase() === 'geometry') {
+          current.geometry = value
+        }
+      }
+    }
+    return list
   }
 
   private resetChunks() {
@@ -698,36 +751,20 @@ export class WorldService {
     this.socket.messages.next({type: 'info', data: world.welcome ?? ''})
 
     this.cancelChunkLoading()
+    if (this.propSvc.path() && this.propSvc.path() !== world.path) {
+      Cache.clear()
+    }
+    this.propSvc.path.set(world.path)
     this.worldId.set(world.id)
     this.worldName = world.name
     this.engineSvc.clearObjects()
     this.propSvc.cleanCache()
     this.anmSvc.cleanCache()
-    if (this.propSvc.path() && this.propSvc.path() !== world.path) {
-      Cache.clear()
-      this.avatarList = []
-      this.ownAvatar.set(null)
-      for (const user of [...this.engineSvc.users()]) {
-        this.engineSvc.removeUser(user)
-      }
-    }
-    this.propSvc.path.set(world.path)
     this.engineSvc.gravity = world.gravity ?? 1
     this.terrainSvc.setTerrain(world?.terrain)
     this.terrainSvc.setWater(world?.water, true)
     this.skySvc.setSkybox(world.sky)
     this.lightingSvc.setLighting(world.light)
-
-    this.getAvatars(this.propSvc.path()).subscribe((list) => {
-      this.avatarList = list
-      // Set first avatar on self
-      const avatarMap = new Map<number, number>(
-        this.settings.get('avatar') || []
-      )
-      this.ownAvatar.set(avatarMap.get(this.worldId()) || 0)
-      // Force list update to create users now that avatars are known
-      this.userSvc.userList.set([...this.userSvc.userList()])
-    })
 
     this.resetChunks()
     this.teleport(entry)

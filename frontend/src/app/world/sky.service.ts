@@ -1,3 +1,4 @@
+import type {Texture} from 'three'
 import {effect, inject, Service, signal} from '@angular/core'
 import {
   Box3,
@@ -6,12 +7,25 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
+  PlaneGeometry,
+  RepeatWrapping,
+  SRGBColorSpace,
   Vector3
 } from 'three'
+import {applyTextureToMat} from 'three-rwx-loader'
 import {SRGBToLinear} from 'three/src/math/ColorManagement.js'
 import {EngineService} from '../engine/engine.service'
 import {colorHexToStr, colorStrToHex, hexToRgb, rgbToHex} from '../utils/utils'
 import {PropService} from './prop.service'
+
+export interface CloudLayer {
+  texture: string
+  mask: string
+  tile: number
+  speed_x: number
+  speed_z: number
+  opacity: number
+}
 
 export interface SkyData {
   skybox: string
@@ -21,7 +35,21 @@ export interface SkyData {
   south_color: [number, number, number]
   west_color: [number, number, number]
   bottom_color: [number, number, number]
+  clouds?: {
+    layer1?: Partial<CloudLayer>
+    layer2?: Partial<CloudLayer>
+    layer3?: Partial<CloudLayer>
+  }
 }
+
+const defaultCloudLayer = (layer?: Partial<CloudLayer>): CloudLayer => ({
+  texture: String(layer?.texture || ''),
+  mask: String(layer?.mask || ''),
+  tile: Number(layer?.tile) || 1,
+  speed_x: Number(layer?.speed_x) || 0,
+  speed_z: Number(layer?.speed_z) || 0,
+  opacity: Number(layer?.opacity) || 0
+})
 
 @Service()
 export class SkyService {
@@ -35,8 +63,32 @@ export class SkyService {
   skySouth = signal(colorHexToStr(0))
   skyWest = signal(colorHexToStr(0))
   skyBottom = signal(colorHexToStr(0))
+  clouds = signal<CloudLayer[]>([
+    defaultCloudLayer(),
+    defaultCloudLayer(),
+    defaultCloudLayer()
+  ])
+
+  private readonly cloudGeometry = this.createCloudDomeGeometry()
+  private readonly cloudsGroup = new Group()
+  private readonly cloudMeshes: Mesh[] = []
 
   constructor() {
+    for (let i = 0; i < 3; i++) {
+      const mat = new MeshBasicMaterial({
+        transparent: true,
+        depthWrite: false,
+        fog: false,
+        vertexColors: true
+      })
+      const mesh = new Mesh(this.cloudGeometry, mat)
+      mesh.position.y = (2 - i) * 0.01
+      mesh.renderOrder = -4 + i
+      mesh.visible = false
+      this.cloudMeshes.push(mesh)
+      this.cloudsGroup.add(mesh)
+    }
+
     effect(() => {
       // Track world path to reload the skybox when two worlds share the same skybox name on different paths
       this.propSvc.path()
@@ -49,6 +101,10 @@ export class SkyService {
         bottom: hexToRgb(colorStrToHex(this.skyBottom()))
       })
     })
+
+    effect(() => {
+      this.updateClouds(this.clouds(), this.propSvc.path())
+    })
   }
 
   setSkybox(sky: SkyData) {
@@ -59,6 +115,17 @@ export class SkyService {
     this.skySouth.set(colorHexToStr(rgbToHex(...sky.south_color)))
     this.skyWest.set(colorHexToStr(rgbToHex(...sky.west_color)))
     this.skyBottom.set(colorHexToStr(rgbToHex(...sky.bottom_color)))
+    this.clouds.set([
+      defaultCloudLayer(sky.clouds?.layer1),
+      defaultCloudLayer(sky.clouds?.layer2),
+      defaultCloudLayer(sky.clouds?.layer3)
+    ])
+  }
+
+  updateCloudLayer(index: number, patch: Partial<CloudLayer>) {
+    this.clouds.update((layers) =>
+      layers.map((layer, i) => (i === index ? {...layer, ...patch} : layer))
+    )
   }
 
   private createSkybox(
@@ -80,7 +147,6 @@ export class SkyService {
     }
   ) {
     const skyboxGroup = new Group()
-    skyboxGroup.renderOrder = -1
     const octGeom = new BufferGeometry()
 
     // 6 vertices to make an octahedron
@@ -121,11 +187,11 @@ export class SkyService {
         ])
 
     octGeom.addGroup(0, octGeom.getIndex()!.count, 0)
-    skyboxGroup.add(
-      new Mesh(octGeom, [
-        new MeshBasicMaterial({vertexColors: true, depthWrite: false})
-      ])
-    )
+    const octMesh = new Mesh(octGeom, [
+      new MeshBasicMaterial({vertexColors: true, depthWrite: false, fog: false})
+    ])
+    octMesh.renderOrder = -5
+    skyboxGroup.add(octMesh)
 
     if (skybox) {
       this.propSvc.loadModel(skybox, true).subscribe((s) => {
@@ -138,5 +204,91 @@ export class SkyService {
       })
     }
     this.engineSvc.setSkybox(skyboxGroup)
+  }
+
+  private createCloudDomeGeometry(): BufferGeometry {
+    const geom = new PlaneGeometry(1.8, 1.8, 12, 12)
+    geom.rotateX(Math.PI / 2)
+    const pos = geom.getAttribute('position')
+    const colors = new Float32Array(pos.count * 4)
+    for (let i = 0; i < pos.count; i++) {
+      const r = Math.min(Math.hypot(pos.getX(i), pos.getZ(i)) / 0.9, 1)
+      pos.setY(i, 0.02 + 0.22 * (1 - r * r))
+      const fade = r <= 0.6 ? 1 : (1 - r) / 0.4
+      colors.set([1, 1, 1, fade * fade], i * 4)
+    }
+    geom.setAttribute('color', new BufferAttribute(colors, 4))
+    return geom
+  }
+
+  private updateClouds(layers: CloudLayer[], path: string) {
+    this.engineSvc.setClouds(this.cloudsGroup)
+    const mgr = this.propSvc.rwxMaterialManager
+    const resFolder = path ? `${path}/textures` : mgr.folder
+
+    this.cloudMeshes.forEach((mesh, i) => {
+      const layer = layers[i]
+      const mat = mesh.material as MeshBasicMaterial
+      mesh.visible = Boolean(path && layer?.texture && layer.opacity > 0)
+      if (!mesh.visible) {
+        return
+      }
+
+      const tile = layer.tile > 0 ? layer.tile : 1
+      mesh.userData.tile = tile
+      mesh.userData.speedX = Number.isFinite(layer.speed_x) ? layer.speed_x : 0
+      mesh.userData.speedZ = Number.isFinite(layer.speed_z) ? layer.speed_z : 0
+      mat.opacity = Math.max(0, Math.min(255, layer.opacity)) / 255
+
+      const texKey = `${resFolder}|${layer.texture}|${layer.mask}`
+      if (mesh.userData.texKey === texKey) {
+        mat.map?.repeat.set(tile, tile)
+        mat.alphaMap?.repeat.set(tile, tile)
+        return
+      }
+
+      mesh.userData.texKey = texKey
+      mat.map?.dispose()
+      mat.alphaMap?.dispose()
+      mat.map = mat.alphaMap = null
+      mat.needsUpdate = true
+
+      const tmp: {
+        map: Texture | null
+        alphaMap: Texture | null
+        userData: {rwx: Record<string, unknown>}
+      } = {map: null, alphaMap: null, userData: {rwx: {}}}
+      const promises: Promise<unknown>[] = []
+      applyTextureToMat(
+        tmp,
+        resFolder,
+        layer.texture,
+        mgr.textureExtension,
+        layer.mask || null,
+        mgr.maskExtension,
+        null,
+        null,
+        mgr.fflate,
+        promises,
+        SRGBColorSpace,
+        RepeatWrapping,
+        0,
+        true,
+        false,
+        mgr.textureMap
+      )
+      Promise.all(promises).then(() => {
+        if (mesh.userData.texKey !== texKey) return
+        const t = mesh.userData.tile as number
+        for (const k of ['map', 'alphaMap'] as const) {
+          if (tmp[k]) {
+            mat[k] = tmp[k].clone()
+            mat[k].repeat.set(t, t)
+            mat[k].needsUpdate = true
+          }
+        }
+        mat.needsUpdate = true
+      })
+    })
   }
 }

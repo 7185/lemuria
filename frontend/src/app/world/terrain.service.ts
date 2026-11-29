@@ -116,8 +116,12 @@ export class TerrainService {
         0
       )
 
-      this.waterBottomMaterials = [new MeshLambertMaterial({transparent: true})]
-      this.waterTopMaterials = [new MeshLambertMaterial({transparent: true})]
+      this.waterBottomMaterials = [
+        new MeshLambertMaterial({transparent: true, depthWrite: false})
+      ]
+      this.waterTopMaterials = [
+        new MeshLambertMaterial({transparent: true, depthWrite: false})
+      ]
       this.engineSvc.addWorldObject(this.water)
     }
 
@@ -827,10 +831,14 @@ flat varying vec2 vCellOrigin;`
 
     const waterPage = new Group()
     waterPage.name = `${xPage}_${zPage}`
-    waterPage.add(
-      new Mesh(this.waterTopGeom!, this.waterTopMaterials),
-      new Mesh(this.waterBottomGeom!, this.waterBottomMaterials)
+    const waterTop = new Mesh(this.waterTopGeom!, this.waterTopMaterials)
+    const waterBottom = new Mesh(
+      this.waterBottomGeom!,
+      this.waterBottomMaterials
     )
+    waterTop.renderOrder = -1
+    waterBottom.renderOrder = -1
+    waterPage.add(waterTop, waterBottom)
     waterPage.position.set(
       xPage * TERRAIN_PAGE_SIZE * 10,
       0,

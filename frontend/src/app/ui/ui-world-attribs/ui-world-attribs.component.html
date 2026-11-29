@@ -119,6 +119,83 @@
     </mat-tab>
     <mat-tab>
       <ng-template mat-tab-label>
+        <fa-icon [icon]="icon.faCloud" [fixedWidth]="true" pull="left" />
+        {{ t('clouds') }}
+      </ng-template>
+      <div class="tab-content">
+        @for (layer of skySvc.clouds(); track $index; let i = $index) {
+          <h4>{{ t('cloudLayer') }} {{ i + 1 }}</h4>
+          <div>
+            <mat-form-field appearance="outline">
+              <mat-label>{{ t('texture') }}</mat-label>
+              <input
+                matInput
+                type="text"
+                [ngModel]="layer.texture"
+                (ngModelChange)="skySvc.updateCloudLayer(i, {texture: $event})"
+              />
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>{{ t('mask') }}</mat-label>
+              <input
+                matInput
+                type="text"
+                [ngModel]="layer.mask"
+                (ngModelChange)="skySvc.updateCloudLayer(i, {mask: $event})"
+              />
+            </mat-form-field>
+          </div>
+          <div>
+            <mat-form-field appearance="outline">
+              <mat-label>{{ t('tile') }}</mat-label>
+              <input
+                matInput
+                type="number"
+                step="0.5"
+                min="0"
+                [ngModel]="layer.tile"
+                (ngModelChange)="skySvc.updateCloudLayer(i, {tile: $event})"
+              />
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>{{ t('opacity') }}</mat-label>
+              <input
+                matInput
+                type="number"
+                min="0"
+                max="255"
+                [ngModel]="layer.opacity"
+                (ngModelChange)="skySvc.updateCloudLayer(i, {opacity: $event})"
+              />
+            </mat-form-field>
+          </div>
+          <div>
+            <mat-form-field appearance="outline">
+              <mat-label>{{ t('speedX') }}</mat-label>
+              <input
+                matInput
+                type="number"
+                step="0.1"
+                [ngModel]="layer.speed_x"
+                (ngModelChange)="skySvc.updateCloudLayer(i, {speed_x: $event})"
+              />
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>{{ t('speedZ') }}</mat-label>
+              <input
+                matInput
+                type="number"
+                step="0.1"
+                [ngModel]="layer.speed_z"
+                (ngModelChange)="skySvc.updateCloudLayer(i, {speed_z: $event})"
+              />
+            </mat-form-field>
+          </div>
+        }
+      </div>
+    </mat-tab>
+    <mat-tab>
+      <ng-template mat-tab-label>
         <fa-icon [icon]="icon.faWater" [fixedWidth]="true" pull="left" />
         {{ t('water') }}
       </ng-template>

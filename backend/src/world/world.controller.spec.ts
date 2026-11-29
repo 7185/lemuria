@@ -142,7 +142,33 @@ describe(WorldController.name, () => {
           east_color: [0, 0, 0],
           south_color: [0, 0, 0],
           west_color: [0, 0, 0],
-          bottom_color: [0, 0, 0]
+          bottom_color: [0, 0, 0],
+          clouds: {
+            layer1: {
+              texture: '',
+              mask: '',
+              tile: 1,
+              speed_x: 0,
+              speed_z: 0,
+              opacity: 0
+            },
+            layer2: {
+              texture: '',
+              mask: '',
+              tile: 1,
+              speed_x: 0,
+              speed_z: 0,
+              opacity: 0
+            },
+            layer3: {
+              texture: '',
+              mask: '',
+              tile: 1,
+              speed_x: 0,
+              speed_z: 0,
+              opacity: 0
+            }
+          }
         },
         terrain: {
           enabled: false,
