@@ -149,6 +149,16 @@ export class PropActionService {
         delete prop.userData[trigger]
       }
     })
+    prop.userData.notSolid = false
+    if (prop.userData.notVisible) {
+      prop.userData.notVisible = false
+      prop.traverse((child: Object3D) => {
+        if (child instanceof Mesh) {
+          child.layers.set(0)
+        }
+      })
+    }
+    delete prop.userData.animation
   }
 
   /**
@@ -325,7 +335,9 @@ export class PropActionService {
           })
           break
         case 'warp':
-          prop.userData[trigger].warp = {...cmd.coordinates}
+          if (!['create', 'adone'].includes(trigger)) {
+            prop.userData[trigger].warp = {...cmd.coordinates}
+          }
           break
         default:
           break
@@ -469,7 +481,7 @@ export class PropActionService {
     }
     if (action.move != null) {
       this.applyCommand(prop, action.move, (target: Group, command) => {
-        target.userData.animation = prop.userData.animation || {}
+        target.userData.animation = target.userData.animation || {}
         target.userData.animation.move = JSON.parse(JSON.stringify(command))
         // Reset on show
         target.position
@@ -479,7 +491,7 @@ export class PropActionService {
     }
     if (action.rotate != null) {
       this.applyCommand(prop, action.rotate, (target: Group, command) => {
-        target.userData.animation = prop.userData.animation || {}
+        target.userData.animation = target.userData.animation || {}
         target.userData.animation.rotate = JSON.parse(JSON.stringify(command))
         // Reset on show
         target.rotation.copy(target.userData.rotOrig)
@@ -909,6 +921,7 @@ export class PropActionService {
    * @param teleport Parsed teleport data
    * @param playerPosition Current player position
    * @param playerYaw Current player yaw
+   * @param warp Warp enabled
    * @returns
    */
   teleportPlayer(
@@ -923,14 +936,16 @@ export class PropActionService {
       y?: number
     },
     playerPosition: Vector3,
-    playerYaw: number
+    playerYaw: number,
+    warp = false
   ) {
     if (teleport.type == null) {
       // No coords, send user to world entry point
       this.teleportSvc.teleport.set({
-        world: teleport.worldName,
+        world: teleport.worldName ?? null,
         position: null,
-        isNew: true
+        isNew: true,
+        warp
       })
       return
     }
@@ -949,10 +964,11 @@ export class PropActionService {
       newZ = playerPosition.z + teleport.y * 10
     }
     this.teleportSvc.teleport.set({
-      world: teleport.worldName,
+      world: teleport.worldName ?? null,
       // Don't send 0 if coordinates are null (world entry point)
       position: posToStringYaw({x: newX, y: newY, z: newZ}, newYaw),
-      isNew: true
+      isNew: true,
+      warp
     })
   }
 }

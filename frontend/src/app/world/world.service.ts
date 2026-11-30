@@ -120,7 +120,7 @@ export class WorldService {
 
   constructor() {
     toObservable(this.teleportSvc.teleport).subscribe(
-      ({world, position, isNew}) => {
+      ({world, position, isNew, warp}) => {
         // No world joined yet
         if (world?.toLowerCase() === 'nowhere') {
           return
@@ -132,7 +132,7 @@ export class WorldService {
 
         if (!world || world.toLowerCase() === this.worldName.toLowerCase()) {
           this.teleportSvc.teleportFrom(this.worldName, currentPos, isNew)
-          this.teleport(position)
+          this.teleport(position, warp)
           return
         }
 
@@ -715,8 +715,9 @@ export class WorldService {
    * Teleport within this world
    *
    * @param entry Teleport string
+   * @param warp Warp enabled
    */
-  private teleport(entry: string | null) {
+  private teleport(entry: string | null, warp = false) {
     const entryPoint = {x: 0, y: 0, z: 0}
     let entryYaw = 0
     if (entry) {
@@ -726,9 +727,13 @@ export class WorldService {
     }
 
     // Load a few chunks on world initialization
-    this.engineSvc.setPlayerPos(entryPoint, entryYaw)
+    if (warp) {
+      this.engineSvc.warpPlayer(entryPoint, entryYaw)
+    } else {
+      this.engineSvc.setPlayerPos(entryPoint, entryYaw)
+      this.engineSvc.updateBoundingBox()
+    }
     this.autoUpdateChunks(entryPoint)
-    this.engineSvc.updateBoundingBox()
   }
 
   /**

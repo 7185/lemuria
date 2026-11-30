@@ -211,6 +211,9 @@ export class EngineService {
       this.refreshLights(lights)
     )
     toObservable(this.player.inWater).subscribe(() => this.updateFog())
+    toObservable(this.buildSvc.buildMode).subscribe((enabled) =>
+      this.setBuildMode(enabled)
+    )
   }
 
   cancel(): void {
@@ -618,7 +621,7 @@ export class EngineService {
       this.mouseIdle = 0
       this.labelDesc.style.display = 'none'
       this.hoveredObject = null
-      if (this.buildSvc.buildMode) {
+      if (this.buildSvc.buildMode()) {
         const ctl =
           this.keyControlMap.get(this.inputSysSvc.getKey(k.code)) || 'nop'
         this.propSvc.propControl.next(ctl)
@@ -628,7 +631,7 @@ export class EngineService {
       this.mouseIdle = 0
     })
     this.propSvc.propControl.subscribe((act: PropCtl) => {
-      if (!this.buildSvc.buildMode) {
+      if (!this.buildSvc.buildMode()) {
         return
       }
       if (this.buildSvc.selectedCell().page != null) {
@@ -693,6 +696,10 @@ export class EngineService {
     this.activeCamera?.getWorldDirection(this.cameraDirection)
   }
 
+  warpPlayer(pos: Vector3Like, yaw = 0): void {
+    this.player.warpTo(pos, yaw)
+  }
+
   setPlayerYaw(yaw: number) {
     this.player.setYaw(yaw)
   }
@@ -737,11 +744,14 @@ export class EngineService {
     if (group.userData.corona != null) {
       this.coronaObjects.add(group)
     }
-    if (
+    const isAnimated =
       group.userData.animation?.rotate != null ||
       group.userData.animation?.move != null
-    ) {
+    const wasAnimated = this.animatedObjects.has(group)
+    if (isAnimated) {
       this.animatedObjects.add(group)
+    } else if (wasAnimated) {
+      this.animatedObjects.delete(group)
     }
     if (group.userData.light != null) {
       this.litObjects.add(group)
@@ -757,7 +767,10 @@ export class EngineService {
       this.bumpedObjects.delete(group)
       delete group.userData.bumpBox
     }
-    if (group.userData.notSolid === true && group.parent?.parent?.visible) {
+    if (
+      (group.userData.notSolid === true || isAnimated !== wasAnimated) &&
+      group.parent?.parent?.visible
+    ) {
       // Regenerate boundsTree
       group.parent.userData.bvhUpdate.next()
     }
@@ -837,7 +850,7 @@ export class EngineService {
       this.animationElapsed += this.deltaSinceLastFrame
     }
 
-    if (!this.buildSvc.buildMode) {
+    if (!this.buildSvc.buildMode()) {
       this.moveCamera()
       this.animateProps()
       this.updatePointLights()
@@ -911,7 +924,7 @@ export class EngineService {
       if (
         obj.name.endsWith('.rwx') &&
         obj.parent!.visible &&
-        !obj?.userData?.notVisible
+        (this.buildSvc.buildMode() || !obj?.userData?.notVisible)
       ) {
         return {obj: obj as Group, faceIndex: i.faceIndex}
       }
@@ -946,6 +959,13 @@ export class EngineService {
         this.player.position,
         this.yaw
       )
+    } else if (activate.warp != null) {
+      this.propActionSvc.teleportPlayer(
+        activate.warp,
+        this.player.position,
+        this.yaw,
+        true
+      )
     }
 
     prop?.userData.onClick(() => {
@@ -968,7 +988,11 @@ export class EngineService {
   }
 
   private checkBumps() {
-    if (this.bumpObjects.size === 0 || this.player.collider == null) {
+    if (
+      this.bumpObjects.size === 0 ||
+      this.player.collider == null ||
+      this.player.isWarping
+    ) {
       return
     }
     if (this.inputSysSvc.controls['clip']) {
@@ -978,15 +1002,16 @@ export class EngineService {
 
     const halfSide = environment.world.collider.boxSide / 2 + 0.05
     const pos = this.player.position
+    const bumpPos = this.player.bumpPosition
     this.tmpPlayerBumpBox.min.set(
-      pos.x - halfSide,
-      pos.y - 0.05,
-      pos.z - halfSide
+      Math.min(pos.x, bumpPos.x) - halfSide,
+      Math.min(pos.y, bumpPos.y) - 0.05,
+      Math.min(pos.z, bumpPos.z) - halfSide
     )
     this.tmpPlayerBumpBox.max.set(
-      pos.x + halfSide,
-      pos.y + this.player.collider.boxHeight,
-      pos.z + halfSide
+      Math.max(pos.x, bumpPos.x) + halfSide,
+      Math.max(pos.y, bumpPos.y) + this.player.collider.boxHeight,
+      Math.max(pos.z, bumpPos.z) + halfSide
     )
 
     for (const prop of this.bumpObjects) {
@@ -1009,7 +1034,10 @@ export class EngineService {
         if (!this.bumpedObjects.has(prop)) {
           this.bumpedObjects.add(prop)
           this.triggerBump(prop)
-          if (prop.userData.bump?.teleport != null) {
+          if (
+            prop.userData.bump?.teleport != null ||
+            prop.userData.bump?.warp != null
+          ) {
             break
           }
         }
@@ -1029,6 +1057,13 @@ export class EngineService {
         bump.teleport,
         this.player.position,
         this.yaw
+      )
+    } else if (bump.warp != null) {
+      this.propActionSvc.teleportPlayer(
+        bump.warp,
+        this.player.position,
+        this.yaw,
+        true
       )
     }
     prop.userData.onBump(() => {
@@ -1159,6 +1194,13 @@ export class EngineService {
       this.propAnimSvc.moveProp(prop, this.deltaSinceLastFrame)
       this.propAnimSvc.rotateProp(prop, this.deltaSinceLastFrame)
       prop.updateMatrix()
+      if (
+        prop.userData.animation?.move == null &&
+        prop.userData.animation?.rotate == null
+      ) {
+        this.animatedObjects.delete(prop)
+        prop.parent?.userData.bvhUpdate?.next()
+      }
     }
   }
 
@@ -1305,5 +1347,46 @@ export class EngineService {
 
     // Check if there is an intersection and it is in front of the sprite
     return !closestIntersection || closestIntersection.distance >= distance
+  }
+
+  private setBuildMode(enabled: boolean) {
+    if (!this.cameras) {
+      return
+    }
+    if (enabled) {
+      this.player.cancelWarp()
+      for (const cam of this.cameras) {
+        cam.layers.enable(1)
+      }
+      this.raycaster.layers.enable(1)
+      for (const prop of this.animatedObjects) {
+        if (prop.parent?.parent != null && prop.userData.posOrig != null) {
+          prop.position
+            .copy(prop.userData.posOrig)
+            .sub(prop.parent.parent.position)
+        }
+        if (prop.userData.rotOrig != null) {
+          prop.rotation.copy(prop.userData.rotOrig)
+        }
+        prop.updateMatrix()
+      }
+      this.buildSvc.updatePropSelectionBox()
+    } else {
+      for (const cam of this.cameras) {
+        cam.layers.disable(1)
+      }
+      this.raycaster.layers.disable(1)
+      for (const prop of this.animatedObjects) {
+        const anim = prop.userData.animation
+        for (const data of [anim?.move, anim?.rotate]) {
+          if (data != null) {
+            data.completion = 0
+            data.direction = 1
+            data.waiting = 0
+          }
+        }
+      }
+    }
+    this.pointerDirty = true
   }
 }

@@ -251,7 +251,11 @@ export class PlayerCollider {
       ? (this.bvhMatrixStack[depth] ??= new Matrix4())
       : null
     for (const child of obj.children) {
-      if (child.userData?.notSolid === true) {
+      if (
+        child.userData?.notSolid === true ||
+        child.userData?.animation?.move != null ||
+        child.userData?.animation?.rotate != null
+      ) {
         continue
       }
       if (localMatrix) {

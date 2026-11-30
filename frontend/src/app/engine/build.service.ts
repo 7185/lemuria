@@ -1,5 +1,5 @@
 import type {BufferAttribute, Material, Mesh, Object3D} from 'three'
-import {inject, Service, signal} from '@angular/core'
+import {computed, inject, Service, signal} from '@angular/core'
 import {Subject} from 'rxjs'
 import {
   AxesHelper,
@@ -35,9 +35,11 @@ export interface SelectedCell {
 
 @Service()
 export class BuildService {
-  buildMode = false
   selectedCell = signal<SelectedCell>({})
   selectedProp = signal<Group>(null)
+  buildMode = computed(
+    () => this.selectedProp() != null || this.selectedCell().page != null
+  )
   cellControl = new Subject<{action: PropCtl; cameraDirection: Vector3}>()
   private axesHelper: AxesHelper | null = null
   private cellBuildNode: Group | null = null
@@ -74,7 +76,6 @@ export class BuildService {
     if (this.propSelection != null) {
       this.deselectProp()
     }
-    this.buildMode = true
     this.selectedProp.set(prop)
     console.log(prop)
 
@@ -111,14 +112,17 @@ export class BuildService {
     this.propSelectionBox = null
     const prop = this.selectedProp()
     this.selectedProp.set(null)
-    this.buildMode = false
     if (prop == null) {
       return
     }
     // Track the parent chunk in case of prop deletion since the code is async
     const chunk = prop.parent
     this.propActionSvc.parseActions(prop).then(() => {
+      if (prop.parent == null) {
+        return
+      }
       this.propActionSvc.showProp(prop)
+      prop.userData.onUpdate()
       chunk.userData.bvhUpdate.next()
     })
   }
@@ -241,10 +245,20 @@ export class BuildService {
       default:
         return
     }
+    const prop = this.selectedProp()
+    if (prop.parent?.parent != null) {
+      prop.userData.posOrig = prop.position
+        .clone()
+        .add(prop.parent.parent.position)
+    }
+    prop.userData.rotOrig = prop.rotation.clone()
     this.updatePropSelectionBox()
   }
 
-  private updatePropSelectionBox(): void {
+  updatePropSelectionBox(): void {
+    if (this.selectedProp() == null || this.propSelection == null) {
+      return
+    }
     this.selectedProp().updateMatrix()
     const chunkData = this.selectedProp().parent.userData.world.chunk
     const center = new Vector3(
@@ -313,7 +327,6 @@ export class BuildService {
       return
     }
 
-    this.buildMode = true
     this.cellSelection = new Group()
 
     const {cellSE, cellNE, cellNW, cellSW} = this.getCellCorners(
@@ -409,7 +422,6 @@ export class BuildService {
     }
     this.clearCellSelection()
     this.cellBuildNode = null
-    this.buildMode = false
     this.selectedCell.set({})
   }
 

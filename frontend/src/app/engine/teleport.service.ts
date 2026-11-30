@@ -8,6 +8,7 @@ export class TeleportService {
     world: string | null
     position: string | null
     isNew: boolean | null
+    warp?: boolean
   }>({
     world: 'Nowhere',
     position: '0N 0W',

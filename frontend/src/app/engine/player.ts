@@ -5,7 +5,7 @@ import {Group, Object3D, Vector3} from 'three'
 import type {AvatarAnimationPlayer} from '../animation'
 import {environment} from '../../environments/environment'
 import {DEG, TERRAIN_PAGE_SIZE} from '../utils/constants'
-import {radNormalized, stringToPos} from '../utils/utils'
+import {radNormalized, shortestAngle, stringToPos} from '../utils/utils'
 import {InputSystemService} from './inputsystem.service'
 import {PlayerCollider} from './player-collider'
 
@@ -33,13 +33,20 @@ export class Player {
   private isFlying = false
   private isOnFloor = true
   private wasJumping = false
+  private collided = false
   private velocity = new Vector3()
+  private warp: {
+    targetPos: Vector3
+    targetYaw: number
+    handoffDist: number
+  } | null = null
 
   private tmpNewPosition = new Vector3()
   private tmpTerrainPageOffset = new Vector3()
   private tmpDeltaPosition = new Vector3()
   private tmpOldPosition = new Vector3()
   private tmpNextDelta = new Vector3()
+  private tmpWarpDiff = new Vector3()
 
   constructor() {
     this.entity = new Object3D()
@@ -61,6 +68,14 @@ export class Player {
     return this.entity.rotation
   }
 
+  get isWarping(): boolean {
+    return this.warp != null
+  }
+
+  get bumpPosition(): Vector3 {
+    return this.collided ? this.tmpNewPosition : this.position
+  }
+
   resetCollider(height: number) {
     this.collider = new PlayerCollider(height, this.position)
   }
@@ -69,6 +84,8 @@ export class Player {
     if (this.entity == null || pos == null) {
       return
     }
+    this.warp = null
+    this.collided = false
     if (typeof pos === 'string') {
       const yawMatch = /\s([0-9]+)$/.exec(pos)
       yaw = yawMatch ? parseInt(yawMatch[1], 10) : 0
@@ -78,6 +95,24 @@ export class Player {
     this.setYaw(yaw)
     this.velocity.set(0, 0, 0)
     this.isOnFloor = true
+  }
+
+  warpTo(pos: Vector3Like, yaw = 0): void {
+    if (this.entity == null || pos == null) {
+      return
+    }
+    const targetPos = new Vector3(pos.x, pos.y, pos.z)
+    this.warp = {
+      targetPos,
+      targetYaw: radNormalized(yaw * DEG + Math.PI),
+      handoffDist: Math.min(1.5, this.position.distanceTo(targetPos) * 0.35)
+    }
+    this.isOnFloor = false
+    this.collided = false
+  }
+
+  cancelWarp(): void {
+    this.warp = null
   }
 
   setYaw(yaw: number) {
@@ -91,7 +126,11 @@ export class Player {
     chunksToCheck: LOD[],
     terrain: Group
   ) {
-    this.applyControls(deltaSinceLastFrame, cameraDirection, reverse)
+    if (this.isWarping) {
+      this.applyWarp(deltaSinceLastFrame)
+    } else {
+      this.applyControls(deltaSinceLastFrame, cameraDirection, reverse)
+    }
     this.entity.updateMatrixWorld()
 
     const boxHeight: number = this.collider?.boxHeight
@@ -105,14 +144,17 @@ export class Player {
       this.avatar.userData.animationPlayer
     const totalSpeed = this.velocity.length()
     const horizontalSpeed = Math.hypot(this.velocity.x, this.velocity.z)
-    const speed = this.inWater() || this.isFlying ? totalSpeed : horizontalSpeed
+    const speed =
+      this.inWater() || this.isFlying || this.isWarping
+        ? totalSpeed
+        : horizontalSpeed
     const velocity = this.inputSysSvc.controls['moveBck'] ? -speed : speed
 
     this.state = 'idle'
 
     if (this.inWater()) {
       this.state = totalSpeed > 0.5 ? 'swim' : 'float'
-    } else if (this.isFlying) {
+    } else if (this.isFlying || this.isWarping) {
       this.state = totalSpeed > 0.5 ? 'fly' : 'hover'
     } else if (this.velocity.y < -10 && !this.isOnFloor) {
       this.state = 'fall'
@@ -134,7 +176,12 @@ export class Player {
       this.gesture = null
     }
 
-    if (!this.inputSysSvc.controls['clip'] && this.collider) {
+    this.collided = false
+    if (
+      !this.inputSysSvc.controls['clip'] &&
+      !this.isWarping &&
+      this.collider
+    ) {
       let deltaLength = this.tmpDeltaPosition.length()
 
       for (let i = 0; deltaLength > 0 && i < Player.MAX_NB_STEPS; i++) {
@@ -154,6 +201,7 @@ export class Player {
             terrain
           )
         ) {
+          this.collided = true
           break
         }
       }
@@ -345,5 +393,33 @@ export class Player {
     this.position.copy(this.tmpNewPosition)
 
     return true
+  }
+
+  private applyWarp(delta: number): void {
+    const {targetPos, targetYaw, handoffDist} = this.warp!
+    this.tmpWarpDiff.subVectors(targetPos, this.position)
+    const dist = this.tmpWarpDiff.length()
+
+    const yawDiff = shortestAngle(this.entity.rotation.y, targetYaw)
+    this.entity.rotation.y = radNormalized(
+      this.entity.rotation.y + yawDiff * (1 - Math.exp(-6 * delta))
+    )
+
+    if (dist <= handoffDist && this.tmpWarpDiff.y <= 0.1) {
+      this.velocity.set(
+        this.tmpWarpDiff.x * 3.3,
+        Math.max(-6, Math.min(4, this.tmpWarpDiff.y * 3)),
+        this.tmpWarpDiff.z * 3.3
+      )
+      this.entity.rotation.y = targetYaw
+      this.warp = null
+      return
+    }
+
+    const speed = Math.min(dist / delta, Math.max(2, dist * 3))
+    this.velocity
+      .copy(this.tmpWarpDiff)
+      .divideScalar(dist)
+      .multiplyScalar(speed)
   }
 }

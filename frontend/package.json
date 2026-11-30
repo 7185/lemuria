@@ -36,7 +36,7 @@
     "linkifyjs": "^4.3.3",
     "rxjs": "~7.8.0",
     "three": "^0.187.0",
-    "three-mesh-bvh": "^0.9.18",
+    "three-mesh-bvh": "^0.10.0",
     "three-rwx-loader": "^0.14.0",
     "tslib": "^2.9.1"
   },

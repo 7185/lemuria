@@ -604,10 +604,12 @@ class ActionVisitor extends BaseActionVisitor {
   }
 
   trigger(ctx: TriggerCtx) {
-    return (ctx.Create ||
+    return (
+      ctx.Create ||
       ctx.Activate ||
       ctx.Bump ||
-      ctx.Adone)[0].image.toLowerCase()
+      ctx.Adone
+    )[0].image.toLowerCase()
   }
 
   action(ctx: ActionCtx) {
