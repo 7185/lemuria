@@ -9,8 +9,12 @@ import {
   ClampToEdgeWrapping,
   Group,
   ImageBitmapLoader,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  LinearMipmapNearestFilter,
   Mesh,
   MeshLambertMaterial,
+  NearestFilter,
   PlaneGeometry,
   RepeatWrapping,
   SRGBColorSpace,
@@ -22,6 +26,7 @@ import {environment} from '../../environments/environment'
 import {BuildService} from '../engine/build.service'
 import {EngineService} from '../engine/engine.service'
 import {InputSystemService} from '../engine/inputsystem.service'
+import {SettingsService} from '../settings/settings.service'
 import {TERRAIN_HOLE_FLAG, TERRAIN_PAGE_SIZE} from '../utils/constants'
 import {rgbToHex} from '../utils/utils'
 import {PropService} from './prop.service'
@@ -58,7 +63,9 @@ export class TerrainService {
   private readonly engineSvc = inject(EngineService)
   private readonly inputSysSvc = inject(InputSystemService)
   private readonly propSvc = inject(PropService)
+  private readonly settings = inject(SettingsService)
   private copiedCell: CopiedCell | null = null
+  private textureFiltering = true
   private textureLoader = new ImageBitmapLoader().setOptions({
     imageOrientation: 'flipY'
   })
@@ -72,6 +79,26 @@ export class TerrainService {
   constructor() {
     this.buildSvc.cellControl.subscribe(({action, cameraDirection}) => {
       this.handleCellControl(action, cameraDirection)
+    })
+    this.settings.updated.subscribe(() => {
+      const filtering = this.settings.get('textureFiltering') ?? true
+      if (filtering === this.textureFiltering) {
+        return
+      }
+      this.textureFiltering = filtering
+      const textures = new Set<Texture>()
+      for (const mat of [
+        ...this.terrainMaterials,
+        ...this.waterTopMaterials,
+        ...this.waterBottomMaterials
+      ]) {
+        if (mat.map) {
+          textures.add(mat.map)
+        }
+      }
+      for (const texture of textures) {
+        this.applyTextureFiltering(texture)
+      }
     })
   }
 
@@ -192,7 +219,7 @@ export class TerrainService {
       )
       texture.colorSpace = SRGBColorSpace
       texture.repeat.set(TERRAIN_PAGE_SIZE, TERRAIN_PAGE_SIZE)
-      texture.needsUpdate = true
+      this.applyTextureFiltering(texture)
       material.map = texture
       material.needsUpdate = true
     })
@@ -233,7 +260,7 @@ export class TerrainService {
               ClampToEdgeWrapping
             )
             baseTexture.colorSpace = SRGBColorSpace
-            baseTexture.needsUpdate = true
+            this.applyTextureFiltering(baseTexture)
             return baseTexture
           })
         )
@@ -884,5 +911,13 @@ flat varying vec2 vCellOrigin;`
     } else {
       terrainMesh.userData.bvhHelper.update()
     }
+  }
+
+  private applyTextureFiltering(texture: Texture) {
+    texture.minFilter = this.textureFiltering
+      ? LinearMipmapLinearFilter
+      : LinearMipmapNearestFilter
+    texture.magFilter = this.textureFiltering ? LinearFilter : NearestFilter
+    texture.needsUpdate = true
   }
 }

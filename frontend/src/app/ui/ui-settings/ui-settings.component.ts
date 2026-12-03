@@ -47,11 +47,18 @@ import {SettingsService} from '../../settings/settings.service'
 export class UiSettingsComponent {
   maxFps: number
   maxLights: number
-  protected archivedMedia = signal(false)
-  protected verticalChat = signal(true)
   private readonly engineSvc = inject(EngineService)
   private readonly settings = inject(SettingsService)
   private readonly translocoSvc = inject(TranslocoService)
+  protected archivedMedia = signal<boolean>(
+    this.settings.get('archivedMedia') ?? false
+  )
+  protected textureFiltering = signal<boolean>(
+    this.settings.get('textureFiltering') ?? true
+  )
+  protected verticalChat = signal<boolean>(
+    this.settings.get('verticalChat') ?? true
+  )
   protected language = model(
     this.settings.get('lang') ?? this.translocoSvc.getActiveLang()
   )
@@ -63,15 +70,14 @@ export class UiSettingsComponent {
       this.translocoSvc.setActiveLang(lang)
       this.settings.set('lang', lang)
     })
+    toObservable(this.textureFiltering).subscribe((textureFiltering) => {
+      this.settings.set('textureFiltering', textureFiltering)
+    })
     toObservable(this.verticalChat).subscribe((verticalChat) => {
       this.settings.set('verticalChat', verticalChat)
     })
     this.maxFps = this.engineSvc.maxFps()
     this.maxLights = this.engineSvc.maxLights()
-    this.settings.updated.subscribe(() => {
-      this.archivedMedia.set(this.settings.get('archivedMedia') ?? false)
-      this.verticalChat.set(this.settings.get('verticalChat') ?? true)
-    })
   }
 
   save() {

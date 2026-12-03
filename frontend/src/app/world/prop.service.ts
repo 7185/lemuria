@@ -1,5 +1,6 @@
 import {HttpClient} from '@angular/common/http'
 import {computed, effect, inject, Service, signal} from '@angular/core'
+import RWXLoader, {flattenGroup, RWXMaterialManager} from '@lemuria/rwx-loader'
 import * as fflate from 'fflate'
 import {map, Observable, shareReplay, Subject} from 'rxjs'
 import {
@@ -13,8 +14,8 @@ import {
   type Object3D,
   Vector3
 } from 'three'
-import RWXLoader, {flattenGroup, RWXMaterialManager} from 'three-rwx-loader'
 import {environment} from '../../environments/environment'
+import {SettingsService} from '../settings/settings.service'
 import {modelName} from '../utils/utils'
 
 export type PropCtl = [
@@ -55,6 +56,7 @@ export type PropEntry = [
 @Service()
 export class PropService {
   private readonly http = inject(HttpClient)
+  private readonly settings = inject(SettingsService)
   propControl = new Subject<PropCtl>()
   path = signal('')
   animatedPictures = []
@@ -66,16 +68,23 @@ export class PropService {
   private basicLoader = new RWXLoader(new LoadingManager())
   private objects = new Map<string, Observable<Group>>()
   private avatars = new Map<string, Observable<Group>>()
+  private textureFiltering: boolean | null = null
 
   constructor() {
-    this.rwxMaterialManager = new RWXMaterialManager(
-      this.path(),
-      '.jpg',
-      '.zip',
-      fflate
-    )
+    this.rwxMaterialManager = new RWXMaterialManager(this.path(), {fflate})
     this.rwxPropLoader.setRWXMaterialManager(this.rwxMaterialManager)
     this.basicLoader.setFflate(fflate).setUseBasicMaterial(true)
+
+    this.settings.updated.subscribe(() => {
+      const filtering = this.settings.get('textureFiltering') ?? true
+      if (filtering === this.textureFiltering) {
+        return
+      }
+      this.textureFiltering = filtering
+      this.rwxPropLoader.setForceTextureFiltering(filtering)
+      this.basicLoader.setForceTextureFiltering(filtering)
+      this.rwxMaterialManager.setTextureFiltering(filtering)
+    })
 
     effect(() => {
       const resPath = this.resPath()
@@ -224,17 +233,17 @@ export class PropService {
     const observable = new Observable<Group>((observer) => {
       loader.load(
         name,
-        (rwx: Group) => {
+        (loaded) => {
           // We flatten everything except RWX with tags (usually avatars)
           let hasTag = false
-          rwx.traverse((child) => {
+          loaded.traverse((child) => {
             if (child.userData.rwx?.tag) {
               hasTag = true
             }
           })
-          if (!hasTag) {
-            rwx = flattenGroup(rwx)
-          }
+          const rwx = (
+            !hasTag && loaded instanceof Group ? flattenGroup(loaded) : loaded
+          ) as Group
           this.setRwxBounds(rwx)
           observer.next(rwx)
           observer.complete()

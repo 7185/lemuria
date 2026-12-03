@@ -1,0 +1,425 @@
+import type {LineBasicMaterial} from 'three'
+import {
+  DoubleSide,
+  FrontSide,
+  Group,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  LinearMipmapNearestFilter,
+  LineSegments,
+  Mesh,
+  MeshBasicMaterial,
+  MeshPhongMaterial,
+  NearestFilter,
+  Texture
+} from 'three'
+import RWXLoader, {
+  firstClumpName,
+  flattenGroup,
+  GeometrySampling,
+  LightSampling,
+  MaterialMode,
+  pictureTag,
+  RWXMaterial,
+  RWXMaterialManager,
+  RWXMaterialTracker,
+  scaleGroupName,
+  signTag,
+  TextureAddressMode,
+  TextureMode
+} from '../src/index.ts'
+
+function parseSync(loader: RWXLoader, rwx: string, name = 'test.rwx') {
+  let result: Group | Mesh | null = null
+  loader.parse(name, rwx, '/textures', (obj) => {
+    result = obj
+  })
+  return result!
+}
+
+describe('RWXMaterial & RWXMaterialManager', () => {
+  it('computes hex color, clones deeply, and produces stable signatures', () => {
+    const mat = new RWXMaterial()
+    mat.color = [1, 0.5, 0]
+    expect(mat.getColorHexValue()).toBe(0xff7f00)
+
+    const cloned = mat.clone()
+    expect(cloned.getMatSignature()).toBe(mat.getMatSignature())
+
+    cloned.color[0] = 0
+    cloned.surface[0] = 1
+    cloned.texturemodes.push(TextureMode.LIT)
+    expect(mat.color[0]).toBe(1)
+    expect(cloned.getMatSignature()).not.toBe(mat.getMatSignature())
+  })
+
+  it('deduplicates materials in RWXMaterialManager and advances animated textures', () => {
+    const mgr = new RWXMaterialManager('/textures')
+    const tracker = new RWXMaterialTracker(mgr)
+
+    tracker.currentRWXMaterial.color = [1, 0, 0]
+    const id0 = tracker.getCurrentMaterialID()
+    expect(id0).toBe(0)
+    expect(tracker.getCurrentMaterialID()).toBe(0)
+
+    tracker.currentRWXMaterial.color = [0, 1, 0]
+    tracker.cachedMaterialID = null
+    const id1 = tracker.getCurrentMaterialID()
+    expect(id1).toBe(1)
+
+    tracker.currentRWXMaterial.color = [1, 0, 0]
+    tracker.cachedMaterialID = null
+    expect(tracker.getCurrentMaterialID()).toBe(0)
+
+    tracker.commitMaterials()
+    expect(tracker.getCommittedMaterialList()).toHaveLength(2)
+
+    const tex = new Texture()
+    tex.userData.animation = {yTiles: 4, yHeight: 0.25, step: 0}
+    mgr.animatedTextures.add(tex)
+    mgr.texturesNextFrame()
+    expect(tex.userData.animation.step).toBe(1)
+    expect(tex.offset.y).toBeCloseTo(0.5)
+
+    mgr.clear()
+    expect(mgr.threeMaterialMap.size).toBe(0)
+    expect(mgr.animatedTextures.size).toBe(0)
+  })
+})
+
+describe('RWXLoader', () => {
+  it('parses basic clump with vertices, UVs, triangles, quads, and comments', () => {
+    const rwx = `
+      # Comment line
+      ModelBegin
+      ClumpBegin
+        Color 1.0 0.5 0.0
+        Vertex 0 0 0 UV 0 0 # inline comment
+        Vertex 1 0 0 UV 1 0
+        Vertex 1 1 0 UV 1 1
+        Vertex 0 1 0 UV 0 1
+        Quad 1 2 3 4
+        Triangle 1 2 3
+      ClumpEnd
+      ModelEnd
+    `
+    const loader = new RWXLoader().setEnableTextures(false)
+    const root = parseSync(loader, rwx) as Group
+
+    expect(root).toBeInstanceOf(Group)
+    expect(root.userData.rwx.axisAlignment).toBe('none')
+
+    const scaleGroup = root.getObjectByName(scaleGroupName) as Group
+    expect(scaleGroup).toBeDefined()
+    expect(scaleGroup.scale.x).toBe(10)
+
+    const firstClump = root.getObjectByName(firstClumpName) as Group
+    expect(firstClump).toBeDefined()
+    expect(firstClump.children).toHaveLength(1)
+
+    const mesh = firstClump.children[0] as Mesh
+    expect(mesh).toBeInstanceOf(Mesh)
+    expect(mesh.geometry.getAttribute('position').count).toBe(4)
+    expect(mesh.geometry.getAttribute('uv').getY(2)).toBeCloseTo(0) // 1 - 1
+    expect(mesh.geometry.getIndex()!.count).toBe(9) // 2 quad tris + 1 tri
+    expect(Array.isArray(mesh.material)).toBe(true)
+    expect((mesh.material as MeshPhongMaterial[])[0]).toBeInstanceOf(
+      MeshPhongMaterial
+    )
+  })
+
+  it('supports basic materials, material modes, opacity, surface, and axisalignment', () => {
+    const rwx = `
+      AxisAlignment zorienty
+      ClumpBegin
+        Opacity 0.5
+        Surface 0.5 0.4 0.3
+        Ambient 0.8
+        Diffuse 0.2
+        Specular 0.1
+        MaterialMode double
+        Collision off
+        LightSampling vertex
+        #! TextureAddressMode mirror
+        TextureModes lit
+        AddTextureMode foreshorten
+        RemoveTextureMode lit
+        Vertex 0 0 0
+        Vertex 1 0 0
+        Vertex 0 1 0
+        Triangle 1 2 3
+      ClumpEnd
+    `
+    const loader = new RWXLoader()
+      .setEnableTextures(false)
+      .setUseBasicMaterial(true)
+      .setForceTextureFiltering(false)
+    const root = parseSync(loader, rwx) as Group
+
+    expect(root.userData.rwx.axisAlignment).toBe('zorienty')
+    const mesh = root.getObjectByName(firstClumpName)!.children[0] as Mesh
+    const mat = (mesh.material as MeshBasicMaterial[])[0]
+    expect(mat).toBeInstanceOf(MeshBasicMaterial)
+    expect(mat.transparent).toBe(true)
+    expect(mat.opacity).toBeCloseTo(0.5)
+    expect(mat.side).toBe(DoubleSide)
+    expect(mat.userData.collision).toBe(false)
+
+    const rwxMat = mat.userData.rwx.material as RWXMaterial
+    expect(rwxMat.lightsampling).toBe(LightSampling.VERTEX)
+    expect(rwxMat.materialmode).toBe(MaterialMode.DOUBLE)
+    expect(rwxMat.textureaddressmode).toBe(TextureAddressMode.MIRROR)
+    expect(rwxMat.texturemodes).toEqual([TextureMode.FORESHORTEN])
+  })
+
+  it('handles wireframe triangles, quads, and polygons as batched LineSegments and preserves them in flattenGroup', () => {
+    const rwx = `
+      ClumpBegin
+        Color 0 1 0
+        Opacity 0.8
+        GeometrySampling wireframe
+        Vertex 0 0 0
+        Vertex 1 0 0
+        Vertex 1 1 0
+        Vertex 0 1 0
+        Vertex 0.5 1.5 0
+        Quad 1 2 3 4
+        Triangle 1 2 3
+        Polygon 5 1 2 3 5 4
+        GeometrySampling solid
+        Color 1 0 0
+        Opacity 1
+        Triangle 1 2 3
+      ClumpEnd
+    `
+    const loader = new RWXLoader().setEnableTextures(false)
+    const root = parseSync(loader, rwx) as Group
+    const clump = root.getObjectByName(firstClumpName)!
+    const lines = clump.children.find(
+      (c) => c instanceof LineSegments
+    ) as LineSegments
+    expect(lines).toBeInstanceOf(LineSegments)
+    // 4 quad edges + 3 triangle edges + 5 polygon edges = 12 edges = 24 vertices
+    expect(lines.geometry.getAttribute('position').count).toBe(24)
+    const lineMat = lines.material as LineBasicMaterial
+    expect(lineMat.opacity).toBeCloseTo(0.8)
+    expect(lineMat.transparent).toBe(true)
+
+    const flat = flattenGroup(root)
+    expect(flat.geometry.getIndex()!.count).toBe(3)
+    expect(flat.children).toHaveLength(1)
+    expect(flat.children[0]).toBeInstanceOf(LineSegments)
+    expect(
+      (flat.children[0] as LineSegments).geometry.getAttribute('position').count
+    ).toBe(24)
+  })
+
+  it('handles transforms, prototypes, and clump tags', () => {
+    const rwx = `
+      ProtoBegin box
+        ClumpBegin
+          Block 1 2 3
+        ClumpEnd
+      ProtoEnd
+      ClumpBegin
+        Tag 1
+        TransformBegin
+          Translate 1 2 3
+          Rotate 0 1 0 90
+          Scale 2 2 2
+          ProtoInstance box
+          ProtoInstance nonexistent
+        TransformEnd
+        Identity
+        Transform 1 0 0 0 0 1 0 0 0 0 1 0 5 6 7 0
+        Vertex 0 0 0
+        Vertex 1 0 0
+        Vertex 0 1 0
+        Triangle 1 2 3
+      ClumpEnd
+    `
+    const loader = new RWXLoader().setEnableTextures(false)
+    const root = parseSync(loader, rwx) as Group
+    const clump = root.getObjectByName(firstClumpName) as Group
+
+    expect(clump.userData.rwx.tag).toBe(1)
+    expect(clump.children.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('triangulates polygons with poly2tri and Earcut fallback', () => {
+    const rwx = `
+      ClumpBegin
+        Vertex 0 0 0
+        Vertex 2 0 0
+        Vertex 2 2 0
+        Vertex 1 1 0
+        Vertex 0 2 0
+        Polygon 5 1 2 3 4 5
+      ClumpEnd
+    `
+    const delaunay = parseSync(
+      new RWXLoader().setEnableTextures(false).setForceEarcut(false),
+      rwx
+    ) as Group
+    const earcut = parseSync(
+      new RWXLoader().setEnableTextures(false).setForceEarcut(true),
+      rwx
+    ) as Group
+
+    const m1 = delaunay.getObjectByName(firstClumpName)!.children[0] as Mesh
+    const m2 = earcut.getObjectByName(firstClumpName)!.children[0] as Mesh
+    expect(m1.geometry.getIndex()!.count).toBe(9) // 5-gon = 3 triangles = 9 indices
+    expect(m2.geometry.getIndex()!.count).toBe(9)
+  })
+
+  it('builds all RWX primitives (block, cone, cylinder, disc, hemisphere, sphere)', () => {
+    const rwx = `
+      ClumpBegin
+        Block 1 1 1
+        Cone 2 1 6
+        Cone 2 1 2
+        Cylinder 2 1 0.5 6
+        Cylinder 2 1 0.5 2
+        Disc 0 1 6
+        Disc 0 1 2
+        Hemisphere 1 3
+        Hemisphere 1 1
+        Sphere 1 3
+        Sphere 1 1
+      ClumpEnd
+    `
+    const loader = new RWXLoader().setEnableTextures(false)
+    const root = parseSync(loader, rwx) as Group
+    const clump = root.getObjectByName(firstClumpName) as Group
+    expect(clump.children).toHaveLength(6)
+    for (const child of clump.children) {
+      const mesh = child as Mesh
+      expect(mesh.geometry.getIndex()!.count).toBeGreaterThan(0)
+    }
+  })
+
+  it('tracks sign/picture tags and remaps them cleanly in flattenGroup', () => {
+    const rwx = `
+      ClumpBegin
+        Color 1 1 1
+        Vertex 0 0 0 UV 0 0
+        Vertex 2 0 0 UV 1 0
+        Vertex 2 1 0 UV 1 1
+        Vertex 0 1 0 UV 0 1
+        Quad 1 2 3 4 Tag ${signTag}
+        ClumpBegin
+          Translate 0 2 0
+          Color 1 1 1
+          Vertex 0 0 0 UV 0 0
+          Vertex 1 0 0 UV 1 0
+          Vertex 1 1 0 UV 1 1
+          Vertex 0 1 0 UV 0 1
+          Quad 1 2 3 4 Tag ${pictureTag}
+        ClumpEnd
+      ClumpEnd
+    `
+    const loader = new RWXLoader().setEnableTextures(false).setFlatten(true)
+    const mesh = parseSync(loader, rwx) as Mesh
+
+    expect(mesh).toBeInstanceOf(Mesh)
+    const tagged = mesh.userData.taggedMaterials as Record<string, number[]>
+    expect(tagged[String(signTag)]).toHaveLength(1)
+    expect(tagged[String(pictureTag)]).toHaveLength(1)
+
+    const mats = mesh.material as MeshPhongMaterial[]
+    const signMat = mats[tagged[String(signTag)][0]]
+    expect(signMat.userData.ratio).toBeCloseTo(2)
+    expect(signMat.side).toBe(FrontSide)
+  })
+
+  it('flattens nested groups and deduplicates shared materials', () => {
+    const rwx = `
+      ClumpBegin
+        Color 0.5 0.5 0.5
+        Vertex 0 0 0
+        Vertex 1 0 0
+        Vertex 0 1 0
+        Triangle 1 2 3
+        ClumpBegin
+          Translate 2 0 0
+          Vertex 0 0 0
+          Vertex 1 0 0
+          Vertex 0 1 0
+          Triangle 1 2 3
+        ClumpEnd
+      ClumpEnd
+    `
+    const loader = new RWXLoader().setEnableTextures(false)
+    const root = parseSync(loader, rwx) as Group
+    const flat = flattenGroup(root)
+
+    expect(flat).toBeInstanceOf(Mesh)
+    expect(flat.geometry.getAttribute('position').count).toBe(6)
+    expect(flat.geometry.getIndex()!.count).toBe(6)
+    expect(flat.material as MeshPhongMaterial[]).toHaveLength(1)
+    expect(flat.geometry.groups).toHaveLength(1)
+    expect(flat.userData.rwx.axisAlignment).toBe('none')
+  })
+
+  it('parses texture directive with mask, normal, specular, and null reset', () => {
+    const mgr = new RWXMaterialManager('/textures')
+    const rwx = `
+      ClumpBegin
+        Texture wall1 mask wall1m normal wall1n specular wall1s
+        Vertex 0 0 0
+        Vertex 1 0 0
+        Vertex 0 1 0
+        Triangle 1 2 3
+        Texture null
+        Triangle 1 2 3
+      ClumpEnd
+    `
+    const loader = new RWXLoader()
+      .setRWXMaterialManager(mgr)
+      .setEnableTextures(true)
+    const root = parseSync(loader, rwx) as Group
+    const mesh = root.getObjectByName(firstClumpName)!.children[0] as Mesh
+    const mats = mesh.material as MeshPhongMaterial[]
+    expect(mats).toHaveLength(2)
+
+    const texturedMat = mats[0].userData.rwx.material as RWXMaterial
+    expect(texturedMat.texture).toBe('wall1')
+    expect(texturedMat.mask).toBe('wall1m')
+    expect(texturedMat.normalMap).toBe('wall1n')
+    expect(texturedMat.specularMap).toBe('wall1s')
+
+    const nullMat = mats[1].userData.rwx.material as RWXMaterial
+    expect(nullMat.texture).toBeNull()
+    expect(nullMat.mask).toBeNull()
+    expect(nullMat.normalMap).toBeNull()
+    expect(nullMat.specularMap).toBeNull()
+    expect(nullMat.geometrysampling).toBe(GeometrySampling.SOLID)
+  })
+
+  it('updates cached texture filters via RWXMaterialManager.setTextureFiltering', async () => {
+    const mgr = new RWXMaterialManager('/textures')
+    const tex = new Texture()
+    const mask = new Texture()
+    const norm = new Texture()
+    mgr.textureMap.set('tex_a_1000_true', Promise.resolve(tex))
+    mgr.textureMap.set('mask_a_1000_true', Promise.resolve(mask))
+    mgr.textureMap.set('norm_a_1000', Promise.resolve(norm))
+
+    mgr.setTextureFiltering(false)
+    await Promise.resolve()
+
+    expect(tex.minFilter).toBe(LinearMipmapNearestFilter)
+    expect(tex.magFilter).toBe(NearestFilter)
+    expect(mask.minFilter).toBe(LinearMipmapNearestFilter)
+    expect(mask.magFilter).toBe(NearestFilter)
+    expect(norm.magFilter).toBe(LinearFilter)
+
+    mgr.setTextureFiltering(true)
+    await Promise.resolve()
+
+    expect(tex.minFilter).toBe(LinearMipmapLinearFilter)
+    expect(tex.magFilter).toBe(LinearFilter)
+    expect(mask.minFilter).toBe(LinearMipmapLinearFilter)
+    expect(mask.magFilter).toBe(LinearFilter)
+  })
+})

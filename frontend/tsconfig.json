@@ -20,8 +20,10 @@
     "target": "ES2022",
     "module": "preserve",
     "paths": {
-      "@lemuria/action-parser": ["../action-parser/src"]
+      "@lemuria/action-parser": ["../action-parser/src"],
+      "@lemuria/rwx-loader": ["../rwx-loader/src"]
     },
+    "rewriteRelativeImportExtensions": true,
     "erasableSyntaxOnly": true
   },
   "angularCompilerOptions": {

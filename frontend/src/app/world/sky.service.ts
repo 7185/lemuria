@@ -1,5 +1,6 @@
 import type {Texture} from 'three'
 import {effect, inject, Service, signal} from '@angular/core'
+import {applyTextureToMat} from '@lemuria/rwx-loader'
 import {
   Box3,
   BufferAttribute,
@@ -8,11 +9,8 @@ import {
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
-  RepeatWrapping,
-  SRGBColorSpace,
   Vector3
 } from 'three'
-import {applyTextureToMat} from 'three-rwx-loader'
 import {SRGBToLinear} from 'three/src/math/ColorManagement.js'
 import {EngineService} from '../engine/engine.service'
 import {colorHexToStr, colorStrToHex, hexToRgb, rgbToHex} from '../utils/utils'
@@ -258,25 +256,17 @@ export class SkyService {
         alphaMap: Texture | null
         userData: {rwx: Record<string, unknown>}
       } = {map: null, alphaMap: null, userData: {rwx: {}}}
-      const promises: Promise<unknown>[] = []
-      applyTextureToMat(
-        tmp,
-        resFolder,
-        layer.texture,
-        mgr.textureExtension,
-        layer.mask || null,
-        mgr.maskExtension,
-        null,
-        null,
-        mgr.fflate,
-        promises,
-        SRGBColorSpace,
-        RepeatWrapping,
-        0,
-        true,
-        false,
-        mgr.textureMap
-      )
+      const promises: Promise<Texture | null>[] = []
+      applyTextureToMat(tmp, resFolder, layer.texture, {
+        textureExtension: mgr.textureExtension,
+        maskName: layer.mask || null,
+        maskExtension: mgr.maskExtension,
+        fflate: mgr.fflate,
+        loadingPromises: promises,
+        alphaTest: 0,
+        allowURLs: false,
+        textureMap: mgr.textureMap
+      })
       Promise.all(promises).then(() => {
         if (mesh.userData.texKey !== texKey) return
         const t = mesh.userData.tile as number

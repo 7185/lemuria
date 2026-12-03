@@ -10,8 +10,7 @@
     "build:watch": "ng build --configuration development --watch",
     "format": "oxfmt --write \"src/**/*.(ts|html)\" \"public/i18n/**/*.json\" \"*.{m,}ts\"",
     "test": "ng test",
-    "lint": "eslint",
-    "postinstall": "cd ../ && npm run patch:frontend"
+    "lint": "eslint"
   },
   "private": true,
   "dependencies": {
@@ -19,16 +18,17 @@
     "@angular/common": "^22.0.0",
     "@angular/compiler": "^22.0.0",
     "@angular/core": "^22.0.0",
-    "@angular/forms": "^22.3.0",
-    "@angular/material": "^22.3.0",
+    "@angular/forms": "^22.3.2",
+    "@angular/material": "^22.3.2",
     "@angular/platform-browser": "^22.0.0",
-    "@angular/router": "^22.3.0",
+    "@angular/router": "^22.3.2",
     "@fontsource/arimo": "^5.3.0",
     "@fortawesome/angular-fontawesome": "^5.1.0",
     "@fortawesome/free-solid-svg-icons": "^7.3.1",
     "@iharbeck/ngx-virtual-scroller": "^20.0.0",
     "@jsverse/transloco": "^8.4.0",
     "@lemuria/action-parser": "file:../action-parser",
+    "@lemuria/rwx-loader": "file:../rwx-loader",
     "@tweenjs/tween.js": "^25.0.0",
     "aw-sequence-parser": "^0.4.2",
     "fflate": "^0.8.3",
@@ -37,18 +37,16 @@
     "rxjs": "~7.8.0",
     "three": "^0.187.0",
     "three-mesh-bvh": "^0.10.0",
-    "three-rwx-loader": "^0.14.0",
     "tslib": "^2.9.1"
   },
   "devDependencies": {
     "@angular/build": "^22.3.0",
     "@angular/cli": "^22.3.0",
-    "@angular/compiler-cli": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.2",
     "@types/three": "^0.187.0",
     "@types/webgl2": "^0.0.12",
     "@typescript-eslint/types": "^8.33.0",
     "angular-eslint": "^22.8.0",
-    "patch-package": "^8.0.1",
     "ts-node": "^10.9.2"
   }
 }

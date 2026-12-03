@@ -1,15 +1,16 @@
 FROM node:26-slim AS frontend
 WORKDIR /root
 COPY action-parser/package.json action-parser/tsconfig.json /root/action-parser/
+COPY rwx-loader/package.json rwx-loader/tsconfig.json /root/rwx-loader/
 COPY frontend/package.json frontend/angular.json frontend/tsconfig*.json frontend/transloco.config.ts /root/frontend/
 COPY frontend/public /root/frontend/public
 COPY action-parser/src /root/action-parser/src
+COPY rwx-loader/src /root/rwx-loader/src
 COPY frontend/src /root/frontend/src
-COPY patches /root/patches
 COPY package.json package-lock.json /root/
-RUN npm -w action-parser -w frontend ci --include-workspace-root && \
+RUN npm -w action-parser -w rwx-loader -w frontend ci --include-workspace-root && \
     npm -w frontend run build:prod && \
-    rm -r .npm action-parser frontend patches node_modules
+    rm -r .npm action-parser rwx-loader frontend node_modules
 
 
 FROM python:3.14-alpine AS python

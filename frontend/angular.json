@@ -40,6 +40,9 @@
               "autoCsp": true
             },
             "scripts": [],
+            "allowedCommonJsDependencies": [
+              "poly2tri"
+            ],
             "webWorkerTsConfig": "tsconfig.worker.json"
           },
           "configurations": {

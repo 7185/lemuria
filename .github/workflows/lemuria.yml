@@ -42,7 +42,7 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: 'npm'
           cache-dependency-path: package-lock.json
-      - run: npm -w action-parser -w frontend ci --include-workspace-root
+      - run: npm -w action-parser -w rwx-loader -w frontend ci --include-workspace-root
       - run: npm -w frontend run lint
       - run: npm -w frontend run build:prod
 
@@ -66,6 +66,27 @@ jobs:
       - run: npm -w action-parser run lint
       - run: npm -w action-parser run test:cov
       - run: npm -w action-parser run build
+
+  rwx-loader:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    strategy:
+      matrix:
+        node-version: [24.x, 26.x]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+      - run: npm -w rwx-loader ci --include-workspace-root
+      - run: npm -w rwx-loader run lint
+      - run: npm -w rwx-loader run test:cov
+      - run: npm -w rwx-loader run build
 
   bot:
     runs-on: ubuntu-latest

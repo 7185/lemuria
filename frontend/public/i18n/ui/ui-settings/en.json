@@ -4,5 +4,6 @@
   "maxFps": "Maximum FPS",
   "maxLights": "Maximum lights",
   "save": "Save",
+  "textureFiltering": "Texture filtering",
   "verticalChat": "Vertical chat"
 }

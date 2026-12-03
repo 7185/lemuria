@@ -1,0 +1,44 @@
+{
+  "name": "@lemuria/rwx-loader",
+  "version": "0.1.0",
+  "description": "TypeScript ESM Three.js loader for RenderWare (RWX) models",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:cov": "vitest run --coverage",
+    "lint": "eslint \"{src,test}/**/*.ts\"",
+    "format": "oxfmt --write \"{src,test}/**/*.{m,}ts\" \"*.{m,}ts\""
+  },
+  "dependencies": {
+    "poly2tri": "^1.5.0"
+  },
+  "peerDependencies": {
+    "fflate": "^0.8.3",
+    "three": ">=0.176.0"
+  },
+  "peerDependenciesMeta": {
+    "fflate": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@swc/core": "^1.16.22",
+    "@types/three": "^0.187.0",
+    "@vitest/coverage-v8": "^5.0.0",
+    "fflate": "^0.8.3",
+    "three": "^0.187.0",
+    "unplugin-swc": "^2.0.0",
+    "vitest": "^5.0.0"
+  }
+}

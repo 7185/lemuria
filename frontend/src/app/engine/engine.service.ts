@@ -207,6 +207,7 @@ export class EngineService {
 
   constructor() {
     this.raycaster.firstHitOnly = true
+    this.raycaster.params.Line.threshold = 0.05
     toObservable(this.maxLights).subscribe((lights) =>
       this.refreshLights(lights)
     )

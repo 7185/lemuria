@@ -1,5 +1,11 @@
-import type {Group, MeshPhongMaterial, Object3D, Vector3Like} from 'three'
-import {Mesh} from 'three'
+import type {
+  Group,
+  LineBasicMaterial,
+  MeshPhongMaterial,
+  Object3D,
+  Vector3Like
+} from 'three'
+import {LineSegments, Mesh} from 'three'
 
 export const getCookie = (name: string): string => {
   const c = RegExp('(^|;)\\s*' + name + '\\s*=\\s*([^;]+)').exec(
@@ -162,11 +168,15 @@ export const getMeshes = (object: Object3D, children: Mesh[] = []) => {
  * Dispose the material
  * @param material Material to dispose of
  */
-export const disposeMaterial = (material: MeshPhongMaterial) => {
-  material.alphaMap?.dispose()
-  material.specularMap?.dispose()
-  material.map?.dispose()
-  material.normalMap?.dispose()
+export const disposeMaterial = (
+  material: MeshPhongMaterial | LineBasicMaterial
+) => {
+  if ('alphaMap' in material) {
+    material.alphaMap?.dispose()
+    material.specularMap?.dispose()
+    material.map?.dispose()
+    material.normalMap?.dispose()
+  }
   material.dispose()
 }
 
@@ -176,7 +186,7 @@ export const disposeMaterial = (material: MeshPhongMaterial) => {
  */
 export const disposeGroupGeometries = (group: Group) => {
   group.traverse((child: Object3D) => {
-    if (child instanceof Mesh) {
+    if (child instanceof Mesh || child instanceof LineSegments) {
       child.geometry.dispose()
     }
   })
@@ -188,8 +198,11 @@ export const disposeGroupGeometries = (group: Group) => {
  */
 export const disposeGroupMaterials = (group: Group) => {
   group.traverse((child: Object3D) => {
-    if (child instanceof Mesh) {
-      for (const m of child.material) {
+    if (child instanceof Mesh || child instanceof LineSegments) {
+      const materials = Array.isArray(child.material)
+        ? child.material
+        : [child.material]
+      for (const m of materials) {
         disposeMaterial(m)
       }
     }

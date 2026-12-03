@@ -6,8 +6,7 @@
   "scripts": {
     "format": "npm --workspaces run format",
     "lint": "npm --workspaces run lint",
-    "test": "npm -w action-parser -w backend run test",
-    "patch:frontend": "patch-package"
+    "test": "npm -w action-parser -w rwx-loader -w backend run test"
   },
   "license": "MIT",
   "devDependencies": {
@@ -20,6 +19,7 @@
   },
   "workspaces": [
     "action-parser",
+    "rwx-loader",
     "backend",
     "frontend",
     "bot"

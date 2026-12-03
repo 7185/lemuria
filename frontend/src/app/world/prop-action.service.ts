@@ -1,7 +1,16 @@
 import type {Observable} from 'rxjs'
-import type {MeshPhongMaterial, Object3D, Vector3} from 'three'
+import type {
+  LineBasicMaterial,
+  MeshPhongMaterial,
+  Object3D,
+  Vector3
+} from 'three'
 import {HttpClient} from '@angular/common/http'
 import {inject, Service} from '@angular/core'
+import {
+  pictureTag as PICTURE_TAG,
+  signTag as SIGN_TAG
+} from '@lemuria/rwx-loader'
 import {
   catchError,
   EMPTY,
@@ -20,6 +29,7 @@ import {
   Color,
   Group,
   ImageBitmapLoader,
+  LineSegments,
   Mesh,
   RepeatWrapping,
   Sprite,
@@ -27,7 +37,6 @@ import {
   SRGBColorSpace,
   Texture
 } from 'three'
-import {pictureTag as PICTURE_TAG, signTag as SIGN_TAG} from 'three-rwx-loader'
 import {environment} from '../../environments/environment'
 import {AudioService} from '../engine/audio.service'
 import {TeleportService} from '../engine/teleport.service'
@@ -153,7 +162,7 @@ export class PropActionService {
     if (prop.userData.notVisible) {
       prop.userData.notVisible = false
       prop.traverse((child: Object3D) => {
-        if (child instanceof Mesh) {
+        if (child instanceof Mesh || child instanceof LineSegments) {
           child.layers.set(0)
         }
       })
@@ -413,7 +422,7 @@ export class PropActionService {
         target.userData.notVisible = !(command.value ?? true)
         const layer = target.userData.notVisible ? 1 : 0
         target.traverse((child: Object3D) => {
-          if (child instanceof Mesh) {
+          if (child instanceof Mesh || child instanceof LineSegments) {
             child.layers.set(layer)
           }
         })
@@ -792,6 +801,13 @@ export class PropActionService {
         })
         child.material = newMaterials
         child.material.needsUpdate = true
+      } else if (child instanceof LineSegments && color != null) {
+        if (tag && currentTag !== +tag) {
+          return
+        }
+        const mat = (child.material as LineBasicMaterial).clone()
+        mat.color.setRGB(color.r / 255, color.g / 255, color.b / 255)
+        child.material = mat
       }
     })
     return forkJoin(promises)
@@ -906,7 +922,7 @@ export class PropActionService {
     }).click()
   }
 
-  private hasTaggedMaterial(prop: Group, tag: string) {
+  private hasTaggedMaterial(prop: Group, tag: string | number) {
     let hasTag = false
     prop.traverse((child: Object3D) => {
       if (child instanceof Mesh && child.userData.taggedMaterials[tag]) {
