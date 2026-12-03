@@ -26,9 +26,7 @@ export class UiComponent {
   private readonly buildSvc = inject(BuildService)
 
   constructor() {
-    this.loadPropEdit = computed(
-      () => this.buildSvc.selectedProp()?.name != null
-    )
+    this.loadPropEdit = computed(() => this.buildSvc.selectedProps().length > 0)
     this.loadTerrainEdit = computed(
       () => this.buildSvc.selectedCell()?.height != null
     )

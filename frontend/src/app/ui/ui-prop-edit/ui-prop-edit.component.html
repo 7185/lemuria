@@ -211,15 +211,22 @@
       </fa-layers>
     </button>
   </div>
-  @if (buildSvc.selectedProp() !== null) {
+  @if (buildSvc.selectedProps().length > 0) {
     <div class="prop-form">
       <mat-form-field appearance="outline">
         <mat-label>{{ t('object') }}</mat-label>
         <input
           matInput
           type="text"
-          [ngModel]="$safeNavigationMigration(buildSvc.selectedProp()?.name)"
+          [disabled]="multiSelected()"
+          [ngModel]="
+            multiSelected()
+              ? ''
+              : (buildSvc.selectedProp()?.userData.nextName ??
+                buildSvc.selectedProp()?.name)
+          "
           (ngModelChange)="updateName($event)"
+          (keydown.enter)="buildSvc.deselectProp()"
         />
       </mat-form-field>
       <mat-form-field appearance="outline">
@@ -229,7 +236,11 @@
           cdkTextareaAutosize
           cdkAutosizeMinRows="1"
           cdkAutosizeMaxRows="8"
-          [(ngModel)]="buildSvc.selectedProp()!.userData.desc"
+          [disabled]="multiSelected()"
+          [ngModel]="
+            multiSelected() ? '' : buildSvc.selectedProp()?.userData.desc
+          "
+          (ngModelChange)="updateDesc($event)"
         ></textarea>
       </mat-form-field>
       <mat-form-field appearance="outline">
@@ -239,7 +250,11 @@
           cdkTextareaAutosize
           cdkAutosizeMinRows="1"
           cdkAutosizeMaxRows="8"
-          [(ngModel)]="buildSvc.selectedProp()!.userData.act"
+          [disabled]="multiSelected()"
+          [ngModel]="
+            multiSelected() ? '' : buildSvc.selectedProp()?.userData.act
+          "
+          (ngModelChange)="updateAct($event)"
           spellcheck="false"
         ></textarea>
       </mat-form-field>
@@ -248,9 +263,12 @@
         <input
           matInput
           type="text"
+          [disabled]="multiSelected()"
           [ngModel]="
-            (buildSvc.selectedProp()?.userData.date ?? 0) * 1000
-              | date: 'EEE MMM d, y h:mm a'
+            multiSelected()
+              ? ''
+              : ((buildSvc.selectedProp()?.userData.date ?? 0) * 1000
+                | date: 'EEE MMM d, y h:mm a')
           "
           readonly
         />

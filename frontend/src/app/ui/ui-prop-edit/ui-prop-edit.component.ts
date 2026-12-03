@@ -68,16 +68,38 @@ export class UiPropEditComponent {
     faTrashCan
   }
 
-  protected displayed = computed(() => this.buildSvc.selectedProp() === null)
+  protected displayed = computed(
+    () => this.buildSvc.selectedProps().length === 0
+  )
+  protected multiSelected = computed(
+    () => this.buildSvc.selectedProps().length > 1
+  )
 
   protected readonly buildSvc = inject(BuildService)
   private readonly propSvc = inject(PropService)
 
   updateName(name: string) {
-    if (this.buildSvc.selectedProp() == null) {
+    const prop = this.buildSvc.selectedProp()
+    if (prop == null) {
       return
     }
-    this.buildSvc.selectedProp().name = name
+    prop.userData.nextName = name
+  }
+
+  updateDesc(desc: string) {
+    const prop = this.buildSvc.selectedProp()
+    if (prop == null) {
+      return
+    }
+    prop.userData.desc = desc
+  }
+
+  updateAct(act: string) {
+    const prop = this.buildSvc.selectedProp()
+    if (prop == null) {
+      return
+    }
+    prop.userData.act = act
   }
 
   trigger(event: MouseEvent, control: PropCtl) {

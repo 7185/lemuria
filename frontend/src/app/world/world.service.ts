@@ -26,7 +26,7 @@ import {Box3, Cache, Group, LOD} from 'three'
 import type {AvatarAnimationManager} from '../animation'
 import type {User} from '../user'
 import type {LightData} from './lighting.service'
-import type {PropCtl, PropEntry} from './prop.service'
+import type {PropEntry} from './prop.service'
 import type {SkyData} from './sky.service'
 import type {TerrainData, WaterData} from './terrain.service'
 import {environment} from '../../environments/environment'
@@ -255,21 +255,10 @@ export class WorldService {
       this.settings.set('avatar', Array.from(avatarMap.entries()))
     })
 
-    // Register object chunk updater to the engine
-    this.propSvc.propControl.subscribe((action: PropCtl) => {
-      if (
-        [
-          'up',
-          'down',
-          'forward',
-          'backward',
-          'left',
-          'right',
-          'snapGrid',
-          'copy'
-        ].includes(action)
-      ) {
-        this.setObjectChunk(this.buildSvc.selectedProp())
+    // Update object chunk after prop transforms or duplication
+    this.buildSvc.propsMoved.subscribe((props) => {
+      for (const prop of props) {
+        this.setObjectChunk(prop)
       }
     })
   }
@@ -699,12 +688,11 @@ export class WorldService {
       )
       return
     }
-    oldChunk.remove(object)
-
-    // Regenerate boundsTree for source LOD, if it's different from the destination one
-    if (oldLOD !== newLOD) {
-      oldChunk.userData.bvhUpdate.next()
+    if (oldLOD === newLOD) {
+      return
     }
+    oldChunk.remove(object)
+    oldChunk.userData.bvhUpdate.next()
 
     const chunk = newLOD.levels[0].object
     chunk.add(object)

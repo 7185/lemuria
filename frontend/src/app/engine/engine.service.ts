@@ -215,6 +215,13 @@ export class EngineService {
     toObservable(this.buildSvc.buildMode).subscribe((enabled) =>
       this.setBuildMode(enabled)
     )
+    this.buildSvc.propChanged.subscribe(({oldProp, newProp}) => {
+      if (oldProp != null) {
+        this.handleHiddenProp(oldProp)
+      }
+      newProp.userData.onUpdate = () => this.handleShownProp(newProp)
+      this.pointerDirty = true
+    })
   }
 
   cancel(): void {
@@ -514,9 +521,7 @@ export class EngineService {
   }
 
   removeObject(group: Group) {
-    if (group === this.buildSvc.selectedProp()) {
-      this.buildSvc.deselectProp()
-    }
+    this.buildSvc.deselectProp(group)
     this.handleHiddenProp(group)
     disposeGroupMaterials(group)
     disposeGroupGeometries(group)
@@ -643,8 +648,12 @@ export class EngineService {
         return
       }
       if (act === 'delete') {
-        // Remove prop from scene and do nothing else
-        this.removeObject(this.buildSvc.selectedProp())
+        // Remove selected props from scene and do nothing else
+        const props = [...this.buildSvc.selectedProps()]
+        this.buildSvc.deselectProp()
+        for (const prop of props) {
+          this.removeObject(prop)
+        }
         return
       }
       // Handle prop moving and duplication
@@ -943,7 +952,7 @@ export class EngineService {
       // Left click to exit buildMode, do nothing else
       return
     }
-    if (this.buildSvc.selectedProp() != null) {
+    if (this.buildSvc.selectedProps().length > 0) {
       this.buildSvc.deselectProp()
       // Left click to exit buildMode, do nothing else
       return
@@ -984,7 +993,11 @@ export class EngineService {
     if (obj.parent?.name === 'terrain') {
       this.buildSvc.selectCell(obj, faceIndex, this.buildNode)
     } else {
-      this.buildSvc.selectProp(obj, this.buildNode)
+      this.buildSvc.selectProp(
+        obj,
+        this.buildNode,
+        event.ctrlKey || event.metaKey
+      )
     }
   }
 

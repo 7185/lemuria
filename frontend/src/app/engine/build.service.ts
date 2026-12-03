@@ -1,8 +1,9 @@
-import type {BufferAttribute, Material, Mesh, Object3D} from 'three'
+import type {BufferAttribute, Material, Object3D} from 'three'
 import {computed, inject, Service, signal} from '@angular/core'
-import {Subject} from 'rxjs'
+import {firstValueFrom, Subject} from 'rxjs'
 import {
   AxesHelper,
+  Box3,
   BoxGeometry,
   BufferGeometry,
   EdgesGeometry,
@@ -10,6 +11,8 @@ import {
   Line,
   LineBasicMaterial,
   LineSegments,
+  Mesh,
+  Quaternion,
   Vector3
 } from 'three'
 import type {PropCtl} from '../world/prop.service'
@@ -20,7 +23,9 @@ import {
   Y_AXIS,
   Z_AXIS
 } from '../utils/constants'
+import {modelName} from '../utils/utils'
 import {PropActionService} from '../world/prop-action.service'
+import {PropService} from '../world/prop.service'
 import {InputSystemService} from './inputsystem.service'
 
 export interface SelectedCell {
@@ -36,18 +41,32 @@ export interface SelectedCell {
 @Service()
 export class BuildService {
   selectedCell = signal<SelectedCell>({})
-  selectedProp = signal<Group>(null)
+  selectedProps = signal<Group[]>([])
+  selectedProp = computed<Group | null>(() =>
+    this.selectedProps().length === 1 ? this.selectedProps()[0] : null
+  )
   buildMode = computed(
-    () => this.selectedProp() != null || this.selectedCell().page != null
+    () => this.selectedProps().length > 0 || this.selectedCell().page != null
   )
   cellControl = new Subject<{action: PropCtl; cameraDirection: Vector3}>()
+  propsMoved = new Subject<Group[]>()
+  propChanged = new Subject<{oldProp?: Group; newProp: Group}>()
   private axesHelper: AxesHelper | null = null
   private cellBuildNode: Group | null = null
   private cellSelection: Group | null = null
   private propSelection: Group | null = null
-  private propSelectionBox: LineSegments | null = null
+  private propSelectionBoxes = new Map<Group, LineSegments>()
+  private groupPivot = new Vector3()
+  private readonly boxMaterial = new LineBasicMaterial({
+    color: 0xffff00,
+    depthTest: false
+  })
+  private readonly tmpVec = new Vector3()
+  private readonly tmpBox = new Box3()
+  private readonly tmpQuat = new Quaternion()
   private readonly inputSysSvc = inject(InputSystemService)
   private readonly propActionSvc = inject(PropActionService)
+  private readonly propSvc = inject(PropService)
 
   initPropCallbacks(prop: Group) {
     prop.userData.onShow = (shown: () => void) => {
@@ -69,62 +88,51 @@ export class BuildService {
     prop.userData.onUpdate = () => Function.prototype
   }
 
-  selectProp(prop: Group, buildNode: Group) {
-    if (this.cellSelection != null) {
-      this.deselectCell()
+  selectProp(prop: Group, buildNode: Group, multi = false) {
+    this.deselectCell()
+    if (multi && this.selectedProps().includes(prop)) {
+      this.deselectProp(prop)
+      return
     }
-    if (this.propSelection != null) {
+    if (!multi) {
       this.deselectProp()
     }
-    this.selectedProp.set(prop)
-    console.log(prop)
-
-    const geometry = new BoxGeometry(
-      prop.userData.box.x,
-      prop.userData.box.y,
-      prop.userData.box.z
-    )
-    const edges = new EdgesGeometry(geometry)
-    this.propSelection = new Group()
-    this.propSelectionBox = new LineSegments(
-      edges,
-      new LineBasicMaterial({color: 0xffff00, depthTest: false})
-    )
-    this.axesHelper = new AxesHelper(5)
-    ;(this.axesHelper.material as Material).depthTest = false
-    this.propSelection.add(this.propSelectionBox, this.axesHelper)
-
+    if (this.propSelection == null) {
+      this.propSelection = new Group()
+      this.axesHelper = new AxesHelper(5)
+      ;(this.axesHelper.material as Material).depthTest = false
+      this.propSelection.add(this.axesHelper)
+      buildNode.add(this.propSelection)
+    }
+    this.addPropSelectionBox(prop)
+    this.selectedProps.set([...this.selectedProps(), prop])
+    this.recomputeGroupPivot()
     this.updatePropSelectionBox()
-
-    buildNode.add(this.propSelection)
   }
 
-  deselectProp() {
-    if (this.propSelectionBox == null) {
+  deselectProp(target?: Group) {
+    const current = this.selectedProps()
+    if (current.length === 0 || (target != null && !current.includes(target))) {
       return
     }
-    this.axesHelper?.dispose()
-    this.propSelection?.parent.remove(this.propSelection)
-    this.axesHelper = null
-    this.propSelection = null
-    this.propSelectionBox?.geometry.dispose()
-    ;(this.propSelectionBox?.material as Material)?.dispose()
-    this.propSelectionBox = null
-    const prop = this.selectedProp()
-    this.selectedProp.set(null)
-    if (prop == null) {
-      return
+    const toDeselect = target != null ? [target] : current
+    const remaining = target != null ? current.filter((p) => p !== target) : []
+
+    for (const prop of toDeselect) {
+      this.removePropSelectionBox(prop)
     }
-    // Track the parent chunk in case of prop deletion since the code is async
-    const chunk = prop.parent
-    this.propActionSvc.parseActions(prop).then(() => {
-      if (prop.parent == null) {
-        return
-      }
-      this.propActionSvc.showProp(prop)
-      prop.userData.onUpdate()
-      chunk.userData.bvhUpdate.next()
-    })
+    if (remaining.length === 0) {
+      this.axesHelper?.dispose()
+      this.propSelection?.parent?.remove(this.propSelection)
+      this.axesHelper = null
+      this.propSelection = null
+    }
+    this.selectedProps.set(remaining)
+    if (remaining.length > 0) {
+      this.recomputeGroupPivot()
+      this.updatePropSelectionBox()
+    }
+    this.finalizeDeselectedProps(toDeselect)
   }
 
   moveProp(action: PropCtl, cameraDirection: Vector3) {
@@ -132,151 +140,114 @@ export class BuildService {
       this.deselectProp()
       return
     }
-    const allowRotation =
-      this.selectedProp().userData.rwx?.axisAlignment === 'none'
-    let moveStep = 0.5
-    let rotStep = Math.PI / 12
-    if (this.inputSysSvc.controls['clip']) {
-      moveStep = 0.05
-      rotStep = Math.PI / 120
-      if (this.inputSysSvc.controls['run']) {
-        moveStep = 0.01
-        rotStep = Math.PI / 180
-      }
+    const props = this.selectedProps()
+    if (props.length === 0) {
+      return
     }
-    const v = new Vector3()
-    if (Math.abs(cameraDirection.x) >= Math.abs(cameraDirection.z)) {
-      v.x = Math.sign(cameraDirection.x)
+    const fine = this.inputSysSvc.controls['clip']
+    const ultraFine = fine && this.inputSysSvc.controls['run']
+    const moveStep = ultraFine ? 0.01 : fine ? 0.05 : 0.5
+    const rotStep = ultraFine
+      ? Math.PI / 180
+      : fine
+        ? Math.PI / 120
+        : Math.PI / 12
+
+    const vx =
+      Math.abs(cameraDirection.x) >= Math.abs(cameraDirection.z)
+        ? Math.sign(cameraDirection.x)
+        : 0
+    const vz = vx === 0 ? Math.sign(cameraDirection.z) : 0
+
+    const translations: Partial<Record<PropCtl, [number, number, number]>> = {
+      up: [0, moveStep, 0],
+      down: [0, -moveStep, 0],
+      forward: [vx * moveStep, 0, vz * moveStep],
+      backward: [-vx * moveStep, 0, -vz * moveStep],
+      left: [vz * moveStep, 0, -vx * moveStep],
+      right: [-vz * moveStep, 0, vx * moveStep]
+    }
+    const rotations: Partial<Record<PropCtl, [Vector3, number]>> = {
+      rotY: [Y_AXIS, rotStep],
+      rotnY: [Y_AXIS, -rotStep],
+      rotX: [X_AXIS, rotStep],
+      rotnX: [X_AXIS, -rotStep],
+      rotZ: [Z_AXIS, rotStep],
+      rotnZ: [Z_AXIS, -rotStep]
+    }
+
+    if (action in translations) {
+      this.translateProps(props, ...translations[action]!)
+    } else if (action in rotations) {
+      this.rotateProps(props, ...rotations[action]!)
+    } else if (action === 'snapGrid') {
+      const ref = props.length === 1 ? props[0].position : this.groupPivot
+      this.translateProps(
+        props,
+        Math.round(ref.x * 2) / 2 - ref.x,
+        Math.round(ref.y * 2) / 2 - ref.y,
+        Math.round(ref.z * 2) / 2 - ref.z
+      )
+    } else if (action === 'rotReset') {
+      for (const prop of props) {
+        if (this.isRotatable(prop)) {
+          prop.rotation.set(0, 0, 0)
+        }
+      }
+      this.recomputeGroupPivot()
+    } else if (action === 'copy') {
+      this.copyProps(props, vx * moveStep, vz * moveStep)
     } else {
-      v.z = Math.sign(cameraDirection.z)
+      return
     }
-    switch (action) {
-      case 'up': {
-        this.selectedProp().position.add({x: 0, y: moveStep, z: 0})
-        break
+
+    for (const prop of this.selectedProps()) {
+      if (prop.parent?.parent != null) {
+        prop.userData.posOrig = prop.position
+          .clone()
+          .add(prop.parent.parent.position)
       }
-      case 'down': {
-        this.selectedProp().position.add({x: 0, y: -moveStep, z: 0})
-        break
+      if (this.isRotatable(prop)) {
+        prop.userData.rotOrig = prop.rotation.clone()
       }
-      case 'forward': {
-        this.selectedProp().position.add(v.multiplyScalar(moveStep))
-        break
-      }
-      case 'backward': {
-        this.selectedProp().position.add(v.multiplyScalar(-moveStep))
-        break
-      }
-      case 'left': {
-        this.selectedProp().position.add({
-          x: v.z * moveStep,
-          y: 0,
-          z: v.x * -moveStep
-        })
-        this.updatePropSelectionBox()
-        break
-      }
-      case 'right': {
-        this.selectedProp().position.add({
-          x: v.z * -moveStep,
-          y: 0,
-          z: v.x * moveStep
-        })
-        break
-      }
-      case 'rotY': {
-        if (allowRotation) {
-          this.selectedProp().rotateOnAxis(Y_AXIS, rotStep)
-        }
-        break
-      }
-      case 'rotnY': {
-        if (allowRotation) {
-          this.selectedProp().rotateOnAxis(Y_AXIS, -rotStep)
-        }
-        break
-      }
-      case 'rotX': {
-        if (allowRotation) {
-          this.selectedProp().rotateOnAxis(X_AXIS, rotStep)
-        }
-        break
-      }
-      case 'rotnX': {
-        if (allowRotation) {
-          this.selectedProp().rotateOnAxis(X_AXIS, -rotStep)
-        }
-        break
-      }
-      case 'rotZ': {
-        if (allowRotation) {
-          this.selectedProp().rotateOnAxis(Z_AXIS, rotStep)
-        }
-        break
-      }
-      case 'rotnZ': {
-        if (allowRotation) {
-          this.selectedProp().rotateOnAxis(Z_AXIS, -rotStep)
-        }
-        break
-      }
-      case 'snapGrid': {
-        this.selectedProp().position.set(
-          Math.round(this.selectedProp().position.x * 2) / 2,
-          Math.round(this.selectedProp().position.y * 2) / 2,
-          Math.round(this.selectedProp().position.z * 2) / 2
-        )
-        break
-      }
-      case 'rotReset': {
-        if (allowRotation) {
-          this.selectedProp().rotation.set(0, 0, 0)
-        }
-        break
-      }
-      case 'copy': {
-        const {parent} = this.selectedProp()
-        this.selectedProp.set(this.selectedProp().clone())
-        this.initPropCallbacks(this.selectedProp())
-        this.selectedProp().position.add(v.multiplyScalar(moveStep))
-        parent.add(this.selectedProp())
-        break
-      }
-      default:
-        return
     }
-    const prop = this.selectedProp()
-    if (prop.parent?.parent != null) {
-      prop.userData.posOrig = prop.position
-        .clone()
-        .add(prop.parent.parent.position)
-    }
-    prop.userData.rotOrig = prop.rotation.clone()
+    this.propsMoved.next(this.selectedProps())
     this.updatePropSelectionBox()
   }
 
   updatePropSelectionBox(): void {
-    if (this.selectedProp() == null || this.propSelection == null) {
+    const props = this.selectedProps()
+    if (
+      props.length === 0 ||
+      this.propSelection == null ||
+      this.axesHelper == null
+    ) {
       return
     }
-    this.selectedProp().updateMatrix()
-    const chunkData = this.selectedProp().parent.userData.world.chunk
-    const center = new Vector3(
-      this.selectedProp().userData.boxCenter.x,
-      this.selectedProp().userData.boxCenter.y,
-      this.selectedProp().userData.boxCenter.z
-    )
-    this.propSelectionBox.position.copy(center)
-    center.applyAxisAngle(Y_AXIS, this.selectedProp().rotation.y)
-    center.applyAxisAngle(Z_AXIS, this.selectedProp().rotation.z)
-    center.applyAxisAngle(X_AXIS, this.selectedProp().rotation.x)
-    this.propSelection.position.set(
-      chunkData.x + this.selectedProp().position.x,
-      this.selectedProp().position.y,
-      chunkData.z + this.selectedProp().position.z
-    )
-    this.propSelection.rotation.copy(this.selectedProp().rotation)
-    this.propSelection.updateMatrix()
+    for (const prop of props) {
+      prop.updateMatrix()
+      const box = this.propSelectionBoxes.get(prop)
+      if (box == null) {
+        continue
+      }
+      this.getPropWorldCenter(prop, box.position)
+      box.quaternion.copy(prop.quaternion)
+      box.updateMatrix()
+    }
+    if (props.length === 1) {
+      const prop = props[0]
+      const {x: cx, z: cz} = prop.parent.userData.world.chunk
+      this.axesHelper.position.set(
+        cx + prop.position.x,
+        prop.position.y,
+        cz + prop.position.z
+      )
+      this.axesHelper.quaternion.copy(prop.quaternion)
+    } else {
+      this.axesHelper.position.copy(this.groupPivot)
+      this.axesHelper.quaternion.identity()
+    }
+    this.axesHelper.updateMatrix()
   }
 
   selectCell(terrainPage: Object3D, faceIndex: number, buildNode: Group) {
@@ -423,6 +394,168 @@ export class BuildService {
     this.clearCellSelection()
     this.cellBuildNode = null
     this.selectedCell.set({})
+  }
+
+  private isRotatable(prop: Group): boolean {
+    return prop.userData.rwx?.axisAlignment === 'none'
+  }
+
+  private translateProps(props: Group[], dx: number, dy: number, dz: number) {
+    for (const prop of props) {
+      prop.position.x += dx
+      prop.position.y += dy
+      prop.position.z += dz
+    }
+    this.groupPivot.x += dx
+    this.groupPivot.y += dy
+    this.groupPivot.z += dz
+  }
+
+  private rotateProps(props: Group[], axis: Vector3, angle: number) {
+    if (props.length === 1) {
+      if (this.isRotatable(props[0])) {
+        props[0].rotateOnAxis(axis, angle)
+      }
+      return
+    }
+    this.tmpQuat.setFromAxisAngle(axis, angle)
+    for (const prop of props) {
+      const {x: cx, z: cz} = prop.parent.userData.world.chunk
+      this.tmpVec
+        .set(cx + prop.position.x, prop.position.y, cz + prop.position.z)
+        .sub(this.groupPivot)
+        .applyQuaternion(this.tmpQuat)
+        .add(this.groupPivot)
+      prop.position.set(this.tmpVec.x - cx, this.tmpVec.y, this.tmpVec.z - cz)
+      if (this.isRotatable(prop)) {
+        prop.quaternion.premultiply(this.tmpQuat)
+      }
+    }
+  }
+
+  private copyProps(props: Group[], dx: number, dz: number) {
+    const clones = props.map((orig) => {
+      const clone = orig.clone()
+      clone.traverse((child: Object3D) => {
+        if (child instanceof Mesh && Array.isArray(child.material)) {
+          child.material = [...child.material]
+        }
+      })
+      this.initPropCallbacks(clone)
+      this.propChanged.next({newProp: clone})
+      clone.userData.posOrig = orig.userData.posOrig?.clone()
+      clone.userData.rotOrig = orig.userData.rotOrig?.clone()
+      orig.parent.add(clone)
+      this.removePropSelectionBox(orig)
+      this.addPropSelectionBox(clone)
+      return clone
+    })
+    this.translateProps(clones, dx, 0, dz)
+    this.selectedProps.set(clones)
+    this.finalizeDeselectedProps(props)
+  }
+
+  private addPropSelectionBox(prop: Group) {
+    const {x, y, z} = prop.userData.box
+    const geometry = new BoxGeometry(x, y, z)
+    const box = new LineSegments(new EdgesGeometry(geometry), this.boxMaterial)
+    geometry.dispose()
+    this.propSelectionBoxes.set(prop, box)
+    this.propSelection?.add(box)
+  }
+
+  private removePropSelectionBox(prop: Group) {
+    const box = this.propSelectionBoxes.get(prop)
+    if (box == null) {
+      return
+    }
+    box.geometry.dispose()
+    this.propSelection?.remove(box)
+    this.propSelectionBoxes.delete(prop)
+  }
+
+  private getPropWorldCenter(prop: Group, out: Vector3): Vector3 {
+    const {x: cx, z: cz} = prop.parent.userData.world.chunk
+    const {x, y, z} = prop.userData.boxCenter
+    out.set(x, y, z).applyQuaternion(prop.quaternion)
+    out.x += cx + prop.position.x
+    out.y += prop.position.y
+    out.z += cz + prop.position.z
+    return out
+  }
+
+  private recomputeGroupPivot() {
+    this.tmpBox.makeEmpty()
+    for (const prop of this.selectedProps()) {
+      this.tmpBox.expandByPoint(this.getPropWorldCenter(prop, this.tmpVec))
+    }
+    if (!this.tmpBox.isEmpty()) {
+      this.tmpBox.getCenter(this.groupPivot)
+    }
+  }
+
+  private async replaceProp(
+    prop: Group,
+    trimmedName: string
+  ): Promise<Group | null> {
+    const nextName = modelName(trimmedName)
+    const newProp = await firstValueFrom(this.propSvc.loadModel(nextName))
+    if (prop.parent == null) {
+      return null
+    }
+    const intrinsicRot = prop.userData.rotOrig ?? prop.rotation
+    newProp.name = nextName
+    newProp.position.copy(prop.position)
+    newProp.rotation.copy(intrinsicRot)
+    Object.assign(newProp.userData, {
+      id: prop.userData.id,
+      date: prop.userData.date,
+      desc: prop.userData.desc,
+      act: prop.userData.act,
+      posOrig: prop.userData.posOrig?.clone() ?? prop.position.clone(),
+      rotOrig: intrinsicRot.clone()
+    })
+    this.initPropCallbacks(newProp)
+    newProp.updateMatrix()
+
+    const chunk = prop.parent
+    chunk.remove(prop)
+    chunk.add(newProp)
+    this.propActionSvc.hideProp(prop)
+    this.propChanged.next({oldProp: prop, newProp})
+    return newProp
+  }
+
+  private finalizeDeselectedProps(props: Group[]) {
+    const chunks = new Set<Object3D>()
+    const tasks = props.map(async (prop) => {
+      if (prop.parent == null) {
+        return
+      }
+      chunks.add(prop.parent)
+      const rawName = (prop.userData.nextName as string | undefined)?.trim()
+      delete prop.userData.nextName
+      const target =
+        rawName && modelName(rawName) !== prop.name
+          ? await this.replaceProp(prop, rawName)
+          : prop
+      if (target == null) {
+        return
+      }
+      if (target.userData.isError !== true) {
+        await this.propActionSvc.parseActions(target)
+        if (target.parent == null) {
+          return
+        }
+      }
+      this.propActionSvc.showProp(target)
+      target.userData.onUpdate()
+    })
+    Promise.all(tasks).then(() => {
+      for (const chunk of chunks) {
+        chunk.userData.bvhUpdate?.next()
+      }
+    })
   }
 
   private clearCellSelection() {
