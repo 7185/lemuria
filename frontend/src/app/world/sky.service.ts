@@ -188,7 +188,7 @@ export class SkyService {
     const octMesh = new Mesh(octGeom, [
       new MeshBasicMaterial({vertexColors: true, depthWrite: false, fog: false})
     ])
-    octMesh.renderOrder = -5
+    octMesh.renderOrder = -6
     skyboxGroup.add(octMesh)
 
     if (skybox) {
@@ -198,6 +198,9 @@ export class SkyService {
           .setFromObject(skyboxRwx)
           .getCenter(new Vector3())
         skyboxRwx.position.set(0, -center.y, 0)
+        skyboxRwx.traverse((child) => {
+          child.renderOrder = -5
+        })
         skyboxGroup.add(skyboxRwx)
       })
     }
