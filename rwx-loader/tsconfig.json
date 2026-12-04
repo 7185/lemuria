@@ -2,7 +2,6 @@
   "compilerOptions": {
     "target": "esnext",
     "module": "nodenext",
-    "rootDir": "./src",
     "outDir": "./dist",
     "declaration": true,
     "rewriteRelativeImportExtensions": true,
@@ -11,5 +10,8 @@
     "strict": true,
     "strictNullChecks": true,
     "types": ["vitest/globals"]
-  }
+  },
+  "exclude": [
+    "vitest.config.mts"
+  ]
 }

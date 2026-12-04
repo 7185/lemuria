@@ -8,7 +8,6 @@
 # dependencies
 action-parser/node_modules
 rwx-loader/node_modules
-rwx-loader/dist
 backend/node_modules
 frontend/node_modules
 bot/node_modules
@@ -48,6 +47,8 @@ Thumbs.db
 
 # Project specific
 static/*
+action-parser/dist
+rwx-loader/dist
 backend/dist
 backend/coverage
 backend*/static/*
