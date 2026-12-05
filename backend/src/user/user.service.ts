@@ -1,6 +1,7 @@
-import {Injectable} from '@nestjs/common'
+import {Injectable, Logger} from '@nestjs/common'
 import {JwtService} from '@nestjs/jwt'
 import {randomUUID} from 'crypto'
+import {WebSocket} from 'ws'
 import {config} from '../app.config.js'
 import {Message} from '../ws/ws.gateway.js'
 import {User} from './user.js'
@@ -8,6 +9,7 @@ import {User} from './user.js'
 @Injectable()
 export class UserService {
   authorizedUsers = new Set<User>()
+  private readonly logger = new Logger(UserService.name)
   private cookieAccessRegex = new RegExp(`${config.cookie.accessName}=([^;]+)`)
   private cookieRefreshRegex = new RegExp(
     `${config.cookie.refreshName}=([^;]+)`
@@ -26,9 +28,25 @@ export class UserService {
   }
 
   logout(userId: string | null) {
-    this.authorizedUsers.forEach((u) =>
-      u.id === userId ? this.authorizedUsers.delete(u) : u
-    )
+    for (const u of this.authorizedUsers) {
+      if (u.id === userId) {
+        u.positionTimer?.unsubscribe()
+        u.heartbeat?.unsubscribe()
+        u.positionTimer = undefined
+        u.heartbeat = undefined
+        const wasConnected = u.connected
+        const socket = u.websocket
+        u.connected = false
+        u.websocket = null
+        socket?.close()
+        this.authorizedUsers.delete(u)
+        if (wasConnected) {
+          this.broadcast({type: 'part', data: u.id})
+          this.broadcastUserlist()
+        }
+        break
+      }
+    }
     return {}
   }
 
@@ -50,13 +68,13 @@ export class UserService {
   }
 
   broadcast(message: Message) {
-    Array.from(this.authorizedUsers)
-      .filter((user) => user.connected)
-      .forEach((user) => {
-        user.websockets.forEach((socket) => {
-          socket.send(JSON.stringify(message))
-        })
-      })
+    const payload = JSON.stringify(message)
+    for (const user of this.authorizedUsers) {
+      if (!user.connected || !user.websocket) {
+        continue
+      }
+      this.sendSafe(user.websocket, payload)
+    }
   }
 
   broadcastUserlist() {
@@ -69,16 +87,16 @@ export class UserService {
   }
 
   broadcastWorld(world: number, message: Message) {
-    Array.from(this.authorizedUsers)
-      .filter((user) => user.connected && user.world === world)
-      .forEach((user) => {
-        for (const socket of user.websockets) {
-          if (message.type === 'pos' && message.user === user.id) {
-            continue
-          }
-          socket.send(JSON.stringify(message))
-        }
-      })
+    const payload = JSON.stringify(message)
+    for (const user of this.authorizedUsers) {
+      if (!user.connected || !user.websocket || user.world !== world) {
+        continue
+      }
+      if (message.type === 'pos' && message.user === user.id) {
+        continue
+      }
+      this.sendSafe(user.websocket, payload)
+    }
   }
 
   sendPosition(user: User) {
@@ -100,6 +118,16 @@ export class UserService {
         gesture: user.gesture
       }
     })
+  }
+
+  private sendSafe(socket: WebSocket, payload: string) {
+    if (socket.readyState === WebSocket.OPEN) {
+      socket.send(payload, (err) => {
+        if (err) {
+          this.logger.warn(`Failed to send WebSocket message: ${err.message}`)
+        }
+      })
+    }
   }
 
   private getUserFromCookie(cookie: string, regex: RegExp) {

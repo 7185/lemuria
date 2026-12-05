@@ -3,9 +3,10 @@
 
 import uuid
 import asyncio
-from quart import request, jsonify, Blueprint
+from quart import current_app, request, jsonify, Blueprint
 from quart_jwt_extended import (
     create_access_token,
+    decode_token,
     jwt_refresh_token_required,
     create_refresh_token,
     set_access_cookies,
@@ -38,6 +39,14 @@ async def auth_login():
 @api_auth.delete('/')
 async def auth_logout():
     """User logout"""
+    token = request.cookies.get(current_app.config['JWT_ACCESS_COOKIE_NAME'])
+    if token:
+        try:
+            user_id = decode_token(token).get('identity')
+            if curr_user := User.get(user_id):
+                await curr_user.disconnect()
+        except Exception:
+            pass
     resp = jsonify({})
     unset_jwt_cookies(resp)
     return resp, 200

@@ -1,4 +1,5 @@
 {
   "connectionLost": "Connexion perdue",
-  "disconnected": "Déconnecté"
+  "disconnected": "Déconnecté",
+  "sessionReplaced": "Déconnecté : session ouverte dans un autre onglet"
 }

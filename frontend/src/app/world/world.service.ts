@@ -105,6 +105,7 @@ export class WorldService {
   private yieldPromise: Promise<void> | null = null
   private lastYieldTime = 0
   private worldName = 'Nowhere'
+  private worldEntry: string | null = null
   private lastChunk: number[] = []
 
   private chunkWidth: number = environment.world.chunk.width // in cm
@@ -132,7 +133,7 @@ export class WorldService {
 
         if (!world || world.toLowerCase() === this.worldName.toLowerCase()) {
           this.teleportSvc.teleportFrom(this.worldName, currentPos, isNew)
-          this.teleport(position, warp)
+          this.teleport(position || this.worldEntry, warp)
           return
         }
 
@@ -748,6 +749,7 @@ export class WorldService {
     this.propSvc.path.set(world.path)
     this.worldId.set(world.id)
     this.worldName = world.name
+    this.worldEntry = world.entry ?? null
     this.engineSvc.clearObjects()
     this.propSvc.cleanCache()
     this.anmSvc.cleanCache()

@@ -10,6 +10,14 @@ interface UserData {
   name: string
   avatar: number
   world: number
+  state?: string
+  gesture?: string | null
+  x?: number
+  y?: number
+  z?: number
+  roll?: number
+  yaw?: number
+  pitch?: number
 }
 
 interface WorldData {
@@ -140,6 +148,16 @@ class Bot extends User {
           const user = new User(u.name)
           user.avatar = u.avatar
           user.world = u.world
+          user.setPosition(
+            u.x ?? 0,
+            u.y ?? 0,
+            u.z ?? 0,
+            u.roll ?? 0,
+            u.yaw ?? 0,
+            u.pitch ?? 0
+          )
+          user.state = u.state ?? 'idle'
+          user.gesture = u.gesture ?? null
           this.userlist[u.id] = user
         }
         await this._callback('on_user_list')

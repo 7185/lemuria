@@ -1,4 +1,5 @@
 {
   "connectionLost": "Connection lost",
-  "disconnected": "Disconnected"
+  "disconnected": "Disconnected",
+  "sessionReplaced": "Disconnected: session opened in another tab"
 }

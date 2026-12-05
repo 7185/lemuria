@@ -90,6 +90,16 @@ class Bot(User):
                 user = User(u["name"])
                 user.avatar = u["avatar"]
                 user.world = u["world"]
+                user.set_position(
+                    u.get("x", 0.0),
+                    u.get("y", 0.0),
+                    u.get("z", 0.0),
+                    u.get("roll", 0.0),
+                    u.get("yaw", 0.0),
+                    u.get("pitch", 0.0),
+                )
+                user.state = u.get("state", "idle")
+                user.gesture = u.get("gesture")
                 self.userlist[u["id"]] = user
             await self._callback("on_user_list")
         elif t == "msg":

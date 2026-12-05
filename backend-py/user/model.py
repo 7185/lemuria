@@ -1,24 +1,25 @@
 #!/usr/bin/env python
 """User module"""
 
+import contextlib
 from quart import current_app
 from utils.timer import Timer
 
 authorized_users = set()
 
 async def broadcast(message):
-    for user in [u for u in authorized_users if u.connected]:
+    for user in [u for u in list(authorized_users) if u.connected]:
         await user.queue.put(message)
 
 async def broadcast_world(world, message):
-    for user in [u for u in authorized_users if u.connected and u.world == world]:
+    for user in [u for u in list(authorized_users) if u.connected and u.world == world]:
         if message['type'] == 'pos' and message['user'] == user.auth_id:
             continue
         await user.queue.put(message)
 
 async def broadcast_userlist():
     await broadcast({'type': 'list',
-                     'data': [await u.to_dict() for u in [u for u in authorized_users if u.connected]]})
+                     'data': [await u.to_dict() for u in [u for u in list(authorized_users) if u.connected]]})
 
 
 class User:
@@ -33,7 +34,7 @@ class User:
         self._name = None
         self.queue = None
         self.connected = False
-        self.websockets = set()
+        self.websocket = None
         self.position = [0, 0, 0]
         self.orientation = [0, 0, 0]
         self.avatar = 0
@@ -74,12 +75,29 @@ class User:
         self.world = world_id
         await broadcast_userlist()
 
-    async def set_timer(self):
+    def start_timer(self):
+        if self.connected and (self.pos_timer is None or not self.pos_timer.running):
+            self.pos_timer = Timer(current_app.config['POSITION_UPDATE_TICK'], self.send_pos)
+            self.pos_timer.start()
+
+    async def stop_timer(self):
         if self.pos_timer:
             await self.pos_timer.cancel()
-        if self.connected:
-            self.pos_timer = Timer(current_app.config['POSITION_UPDATE_TICK'], self.send_pos)
-            await self.pos_timer.start()
+            self.pos_timer = None
+
+    async def disconnect(self):
+        await self.stop_timer()
+        was_connected = self.connected
+        socket = self.websocket
+        self.connected = False
+        self.websocket = None
+        if socket is not None:
+            with contextlib.suppress(Exception):
+                await socket.close(code=1000)
+        authorized_users.discard(self)
+        if was_connected:
+            await broadcast({'type': 'part', 'data': self.auth_id})
+            await broadcast_userlist()
 
     async def send_pos(self):
         await broadcast_world(self.world, {
@@ -90,7 +108,6 @@ class User:
                              'z': self.orientation[2]},
                      'state': self.state, 'gesture': self.gesture}
             })
-        await self.set_timer()
 
     async def send_avatar(self):
         await broadcast({'type': 'avatar', 'user': self.auth_id, 'data': self.avatar})

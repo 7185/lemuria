@@ -103,7 +103,7 @@ class World:
 
     @db_required
     async def props(self, min_x = None, max_x = None, min_z = None, max_z = None):
-        # Having a 'None' value on one of those coordinate criterias means no bound will be
+        # Having a 'None' value on one of those coordinate criteria means no bound will be
         # applied when querying all objects
         conditions = ['wid = ?']
         params = [self.world_id]

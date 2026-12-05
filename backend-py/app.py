@@ -2,6 +2,7 @@
 """App module"""
 
 import asyncio
+import contextlib
 import tomllib
 
 from cachelib import SimpleCache
@@ -11,7 +12,7 @@ from db import db
 from health.api import api_health
 from proxy.api import api_proxy
 from user.api import api_auth
-from user.model import authorized_users
+from user.model import authorized_users, broadcast, broadcast_userlist
 from world.api import api_world
 from utils.ws import sending, receiving
 from utils.orjson import OrJSONProvider
@@ -61,13 +62,42 @@ async def wsocket():
 
     user = next((user for user in authorized_users if user.auth_id == data['identity']), None)
     if user is None:
+        await websocket.close(code=401, reason='Unknown user')
         return
-    user.websockets.add(websocket._get_current_object())
+    current_ws = websocket._get_current_object()
+    previous_ws = user.websocket
+    was_connected = user.connected
+    user.websocket = current_ws
     user.connected = True
-    await user.set_timer()
-    producer = asyncio.create_task(sending(user))
-    consumer = asyncio.create_task(receiving(user))
-    await asyncio.gather(producer, consumer)
+    if previous_ws is not None and previous_ws is not current_ws:
+        with contextlib.suppress(Exception):
+            await previous_ws.close(code=4000, reason='Session opened in another tab')
+    user.start_timer()
+    producer = asyncio.create_task(sending(user, current_ws, was_connected))
+    consumer = asyncio.create_task(receiving(user, current_ws))
+    try:
+        done, pending = await asyncio.wait(
+            {producer, consumer},
+            return_when=asyncio.FIRST_COMPLETED
+        )
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+        for task in done:
+            if not task.cancelled() and (exc := task.exception()):
+                app.logger.warning('WebSocket error for user %s: %s', user.auth_id, exc)
+    finally:
+        for task in (producer, consumer):
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(producer, consumer, return_exceptions=True)
+        if user.websocket is current_ws:
+            user.websocket = None
+            if user.connected:
+                user.connected = False
+                await user.stop_timer()
+                await broadcast({'type': 'part', 'data': user.auth_id})
+                await broadcast_userlist()
 
 @app.errorhandler(404)
 async def redirect(_):
@@ -83,6 +113,8 @@ app.register_blueprint(api_proxy)
 
 @app.after_serving
 async def shutdown():
+    for user in list(authorized_users):
+        await user.stop_timer()
     await db.close()
 
 if __name__ == "__main__":

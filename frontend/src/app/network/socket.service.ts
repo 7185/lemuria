@@ -36,8 +36,14 @@ export class SocketService {
   private readonly userSvc = inject(UserService)
   private readonly translocoSvc = inject(TranslocoService)
   private connecting = false
+  private lastCloseCode: number | null = null
   private socket: WebSocketSubject<Message> = webSocket({
-    url: environment.url.websocket
+    url: environment.url.websocket,
+    closeObserver: {
+      next: (event: CloseEvent) => {
+        this.lastCloseCode = event.code
+      }
+    }
   })
   private posTimer: Subscription
   private lastSentPos: [Vector3, Vector3] = [new Vector3(), new Vector3()]
@@ -51,6 +57,7 @@ export class SocketService {
       return
     }
     this.connecting = true
+    this.lastCloseCode = null
     this.socket.subscribe({
       next: (msg: Message) => {
         this.connected = true
@@ -58,16 +65,20 @@ export class SocketService {
         this.handleMessage(msg)
       },
       error: () => {
+        const key =
+          this.lastCloseCode === 4000 ? 'sessionReplaced' : 'connectionLost'
         this.messages.next({
           type: 'err',
-          data: this.translocoSvc.translate('connectionLost')
+          data: this.translocoSvc.translate(key)
         })
         this.disconnect()
       },
       complete: () => {
+        const key =
+          this.lastCloseCode === 4000 ? 'sessionReplaced' : 'disconnected'
         this.messages.next({
           type: 'err',
-          data: this.translocoSvc.translate('disconnected')
+          data: this.translocoSvc.translate(key)
         })
         this.disconnect()
       }
@@ -129,7 +140,7 @@ export class SocketService {
     this.connected = false
     this.connecting = false
     this.userSvc.clearList()
-    this.posTimer.unsubscribe()
+    this.posTimer?.unsubscribe()
   }
 
   close() {

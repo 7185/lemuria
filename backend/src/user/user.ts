@@ -5,7 +5,7 @@ export class User {
   id: string | null
   name: string
   avatar: number
-  websockets: Set<WebSocket>
+  websocket: WebSocket | null
   connected: boolean
   position: [number, number, number]
   orientation: [number, number, number]
@@ -24,7 +24,7 @@ export class User {
     this.state = 'idle'
     this.gesture = null
     this.world = 0
-    this.websockets = new Set()
+    this.websocket = null
     this.connected = false
     Object.assign(this, params)
   }
