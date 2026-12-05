@@ -1,6 +1,5 @@
 import {CacheModule} from '@nestjs/cache-manager'
 import {Module} from '@nestjs/common'
-import {ConfigModule} from '@nestjs/config'
 import {JwtService} from '@nestjs/jwt'
 import {ServeStaticModule} from '@nestjs/serve-static'
 import {LoggerModule} from 'nestjs-pino'
@@ -20,9 +19,6 @@ import {WsGateway} from './ws/ws.gateway.js'
       isGlobal: true,
       ttl: config.cache.timeout * 1000,
       max: config.cache.threshold
-    }),
-    ConfigModule.forRoot({
-      isGlobal: true
     }),
     ServeStaticModule.forRoot({
       rootPath: join(import.meta.dirname, '../../static/browser')

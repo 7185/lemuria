@@ -54,13 +54,12 @@ CREATE TABLE IF NOT EXISTS "elev" (
     CONSTRAINT "elev_wid_fkey" FOREIGN KEY ("wid") REFERENCES "world" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS "prop_x_idx" ON "prop"("x");
-CREATE INDEX IF NOT EXISTS "prop_z_idx" ON "prop"("z");
+CREATE INDEX IF NOT EXISTS "prop_wid_x_z_idx" ON "prop"("wid", "x", "z");
 """
 
 
 def get_db_path() -> str:
-    raw = os.environ.get('ADAPTER_URL') or os.environ.get('DATABASE_URL') or 'app.db'
+    raw = os.environ.get('DATABASE_URL') or 'app.db'
     return raw.removeprefix('file:')
 
 

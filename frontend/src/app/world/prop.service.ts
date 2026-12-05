@@ -100,8 +100,6 @@ export class PropService {
     worldId: number,
     minX: number | null,
     maxX: number | null,
-    minY: number | null,
-    maxY: number | null,
     minZ: number | null,
     maxZ: number | null
   ) {
@@ -110,8 +108,6 @@ export class PropService {
       params: {
         min_x?: number
         max_x?: number
-        min_y?: number
-        max_y?: number
         min_z?: number
         max_z?: number
       }
@@ -124,12 +120,6 @@ export class PropService {
     }
     if (maxX != null) {
       opts.params.max_x = maxX
-    }
-    if (minY != null) {
-      opts.params.min_y = minY
-    }
-    if (maxY != null) {
-      opts.params.max_y = maxY
     }
     if (minZ != null) {
       opts.params.min_z = minZ

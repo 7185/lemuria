@@ -4,7 +4,7 @@ import readline from 'readline'
 import {openDatabase} from '../db/db.service.js'
 import {elev, prop, user, world} from '../db/schema.js'
 
-const {db} = openDatabase(process.env.ADAPTER_URL ?? 'app.db')
+const {db} = openDatabase()
 
 const worldAttr: Record<number, string> = {
   0: 'name',

@@ -41,7 +41,7 @@ export const prop = sqliteTable(
     desc: text('desc'),
     act: text('act')
   },
-  (table) => [index('prop_x_idx').on(table.x), index('prop_z_idx').on(table.z)]
+  (table) => [index('prop_wid_x_z_idx').on(table.wid, table.x, table.z)]
 )
 
 export const elev = sqliteTable(

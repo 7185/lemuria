@@ -102,8 +102,7 @@ class World:
         }
 
     @db_required
-    async def props(self, min_x = None, max_x = None, min_y = None, max_y = None,
-                    min_z = None, max_z = None):
+    async def props(self, min_x = None, max_x = None, min_z = None, max_z = None):
         # Having a 'None' value on one of those coordinate criterias means no bound will be
         # applied when querying all objects
         conditions = ['wid = ?']
@@ -115,12 +114,6 @@ class World:
         if max_x is not None:
             conditions.append('x < ?')
             params.append(max_x)
-        if min_y is not None:
-            conditions.append('y >= ?')
-            params.append(min_y)
-        if max_y is not None:
-            conditions.append('y < ?')
-            params.append(max_y)
         if min_z is not None:
             conditions.append('z >= ?')
             params.append(min_z)

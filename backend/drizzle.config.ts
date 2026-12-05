@@ -4,6 +4,6 @@ export default defineConfig({
   schema: './src/db/schema.ts',
   dialect: 'sqlite',
   dbCredentials: {
-    url: (process.env.ADAPTER_URL ?? 'app.db').replace(/^file:/, '')
+    url: (process.env.DATABASE_URL ?? 'app.db').replace(/^file:/, '')
   }
 })

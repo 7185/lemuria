@@ -206,8 +206,6 @@ describe(WorldController.name, () => {
         await controller.worldProps('1', {
           min_x: '0',
           max_x: '0',
-          min_y: '0',
-          max_y: '0',
           min_z: '0',
           max_z: '0'
         })

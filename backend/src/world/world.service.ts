@@ -37,8 +37,6 @@ export class WorldService {
     wid: number,
     minX: number | null,
     maxX: number | null,
-    minY: number | null,
-    maxY: number | null,
     minZ: number | null,
     maxZ: number | null
   ) {
@@ -50,12 +48,6 @@ export class WorldService {
     if (maxX != null) {
       conditions.push(lt(prop.x, maxX))
     }
-    if (minY != null) {
-      conditions.push(gte(prop.y, minY))
-    }
-    if (maxY != null) {
-      conditions.push(lt(prop.y, maxY))
-    }
     if (minZ != null) {
       conditions.push(gte(prop.z, minZ))
     }
@@ -63,7 +55,6 @@ export class WorldService {
       conditions.push(lt(prop.z, maxZ))
     }
 
-    // Ignore Y for cache keys
     const cacheKey = `P-${wid}-${minX}-${maxX}-${minZ}-${maxZ}`
     let props = await this.cache.get(cacheKey)
 

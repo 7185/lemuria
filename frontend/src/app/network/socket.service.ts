@@ -5,15 +5,27 @@ import {TranslocoService} from '@jsverse/transloco'
 import {interval, Subject} from 'rxjs'
 import {webSocket} from 'rxjs/webSocket'
 import {Vector3} from 'three'
+import type {User} from '../user'
 import {environment} from '../../environments/environment'
 import {EngineService} from '../engine/engine.service'
 import {UserService} from '../user'
 
-export interface Message {
-  type: string
-  user?: string
-  data?: any
+export interface PositionPayload {
+  pos: Vector3
+  ori: Vector3
+  state: string
+  gesture: string | null
 }
+
+export type Message =
+  | {type: 'list'; data: User[]}
+  | {type: 'pos'; user?: string; data: PositionPayload}
+  | {type: 'avatar'; user?: string; data: number}
+  | {
+      type: 'msg' | 'join' | 'part' | 'err' | 'info'
+      user?: string
+      data: string
+    }
 
 @Service()
 export class SocketService {
@@ -24,7 +36,7 @@ export class SocketService {
   private readonly userSvc = inject(UserService)
   private readonly translocoSvc = inject(TranslocoService)
   private connecting = false
-  private socket: WebSocketSubject<unknown> = webSocket({
+  private socket: WebSocketSubject<Message> = webSocket({
     url: environment.url.websocket
   })
   private posTimer: Subscription

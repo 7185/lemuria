@@ -4,7 +4,7 @@ import {BetterSQLite3Database, drizzle} from 'drizzle-orm/better-sqlite3'
 import * as schema from './schema.js'
 
 export const openDatabase = (
-  url = process.env.ADAPTER_URL ?? ':memory:'
+  url = process.env.DATABASE_URL ?? 'app.db'
 ): {sqlite: Database.Database; db: BetterSQLite3Database<typeof schema>} => {
   const sqlite = new Database(url.replace(/^file:/, ''))
   const db = drizzle(sqlite, {schema})

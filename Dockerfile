@@ -17,7 +17,7 @@ FROM python:3.14-alpine AS python
 EXPOSE 8080
 WORKDIR /backend
 ENV PATH="/venv/bin:$PATH"
-ENV ADAPTER_URL="file:/app.db"
+ENV DATABASE_URL="file:/app.db"
 COPY backend-py /backend/
 COPY --from=frontend --chown=nobody:nobody /root/static /backend/static
 RUN python -m venv /venv && \
@@ -32,7 +32,7 @@ USER nobody
 FROM platformatic/node-caged:26-slim AS node
 EXPOSE 8080
 ENV NODE_PATH="/root/node_modules"
-ENV ADAPTER_URL="file:/app.db"
+ENV DATABASE_URL="file:/app.db"
 WORKDIR /root
 COPY backend /root/backend/
 COPY --from=frontend --chown=nobody:nobody /root/static /static
@@ -56,7 +56,7 @@ EXPOSE 8080
 COPY --from=node --chown=nonroot:nonroot /root/node_modules /node_modules
 COPY --from=node --chown=nonroot:nonroot /dist /dist
 COPY --from=node --chown=nonroot:nonroot /static /static
-ENV ADAPTER_URL="file:/app.db"
+ENV DATABASE_URL="file:/app.db"
 WORKDIR /dist/src
 CMD ["main.js"]
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \

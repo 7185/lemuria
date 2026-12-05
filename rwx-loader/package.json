@@ -33,7 +33,7 @@
     }
   },
   "devDependencies": {
-    "@swc/core": "^1.16.22",
+    "@swc/core": "^1.16.30",
     "@types/three": "^0.187.0",
     "@vitest/coverage-v8": "^5.0.0",
     "fflate": "^0.8.3",

@@ -18,6 +18,20 @@ interface WorldData {
   users: number
 }
 
+interface PositionData {
+  pos: {x: number; y: number; z: number}
+  ori: {x: number; y: number; z: number}
+  state: string
+  gesture: string | null
+}
+
+type BotMessage =
+  | {type: 'avatar'; user: string; data: number}
+  | {type: 'join' | 'part'; data: string}
+  | {type: 'list'; data: UserData[]}
+  | {type: 'msg'; user: string; data: string}
+  | {type: 'pos'; user: string; data: PositionData}
+
 class User {
   name: string
   world: number
@@ -100,7 +114,7 @@ class Bot extends User {
     }
   }
 
-  async _processMsg(msg: any): Promise<void> {
+  async _processMsg(msg: BotMessage): Promise<void> {
     this.log(`> ${JSON.stringify(msg)}`)
 
     if (!msg.type) {
@@ -108,9 +122,7 @@ class Bot extends User {
       return
     }
 
-    const t = msg.type
-
-    switch (t) {
+    switch (msg.type) {
       case 'avatar': {
         const user = this.userlist[msg.user]
         if (user) {
@@ -124,7 +136,7 @@ class Bot extends User {
         break
       case 'list': {
         this.userlist = {}
-        for (const u of msg.data as UserData[]) {
+        for (const u of msg.data) {
           const user = new User(u.name)
           user.avatar = u.avatar
           user.world = u.world

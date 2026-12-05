@@ -6,6 +6,9 @@ export default defineConfig({
     globals: true,
     isolate: false,
     root: './',
+    env: {
+      DATABASE_URL: ':memory:'
+    },
     coverage: {
       provider: 'v8'
     },

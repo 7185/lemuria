@@ -50,8 +50,6 @@ export class WorldController {
     query: {
       min_x?: string
       max_x?: string
-      min_y?: string
-      max_y?: string
       min_z?: string
       max_z?: string
     }
@@ -63,14 +61,6 @@ export class WorldController {
     const max_x =
       query.max_x != null && /^-?[0-9]+$/.test(query.max_x)
         ? parseInt(query.max_x)
-        : null
-    const min_y =
-      query.min_y != null && /^-?[0-9]+$/.test(query.min_y)
-        ? parseInt(query.min_y)
-        : null
-    const max_y =
-      query.max_y != null && /^-?[0-9]+$/.test(query.max_y)
-        ? parseInt(query.max_y)
         : null
     const min_z =
       query.min_z != null && /^-?[0-9]+$/.test(query.min_z)
@@ -86,8 +76,6 @@ export class WorldController {
         parseInt(id),
         min_x,
         max_x,
-        min_y,
-        max_y,
         min_z,
         max_z
       )) as unknown[]

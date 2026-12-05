@@ -1,6 +1,5 @@
 STATIC_PATH = "static/browser"
 DEBUG = true
-DB_FILE = "app.db"
 CACHE_TYPE = "SimpleCache"
 CACHE_DEFAULT_TIMEOUT = 3600
 CACHE_THRESHOLD = 5000

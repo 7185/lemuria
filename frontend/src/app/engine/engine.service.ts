@@ -8,7 +8,7 @@ import type {
 } from 'three'
 import {inject, Service, signal} from '@angular/core'
 import {toObservable} from '@angular/core/rxjs-interop'
-import {fromEvent, timer} from 'rxjs'
+import {fromEvent, Subscription, timer} from 'rxjs'
 import {
   Box3,
   BufferGeometry,
@@ -142,6 +142,7 @@ export class EngineService {
   private player = new Player()
 
   private frameId: number = null
+  private subscriptions = new Subscription()
   private coronaFrameCount = 0
   private deltaFps = 0
   private deltaSinceLastFrame = 0
@@ -227,7 +228,11 @@ export class EngineService {
   cancel(): void {
     if (this.frameId != null) {
       cancelAnimationFrame(this.frameId)
+      this.frameId = null
     }
+    this.subscriptions.unsubscribe()
+    this.subscriptions = new Subscription()
+    this.timer?.disconnect()
     this.renderer?.dispose()
     this.renderer?.forceContextLoss()
     this.renderer = null
@@ -600,96 +605,117 @@ export class EngineService {
   }
 
   animate(): void {
+    this.subscriptions.unsubscribe()
+    this.subscriptions = new Subscription()
+    this.timer?.disconnect()
     this.timer = new Timer()
     this.timer.connect(document)
     if (document.readyState === 'loading') {
-      fromEvent(globalThis, 'DOMContentLoaded').subscribe(() => this.render())
+      this.subscriptions.add(
+        fromEvent(globalThis, 'DOMContentLoaded').subscribe(() => this.render())
+      )
     } else {
       this.render()
     }
-    fromEvent(globalThis, 'resize').subscribe(() => this.resize())
-    fromEvent(this.canvas, 'contextmenu').subscribe((e: MouseEvent) =>
-      this.rightClick(e)
+    this.subscriptions.add(
+      fromEvent(globalThis, 'resize').subscribe(() => this.resize())
     )
-    fromEvent(this.canvas, 'mousemove').subscribe((e: MouseEvent) => {
-      this.mouseIdle = 0
-      this.pointerDirty = true
-      this.mouse.x = (e.clientX / globalThis.innerWidth) * 2 - 1
-      this.mouse.y = -(e.clientY / globalThis.innerHeight) * 2 + 1
-    })
-    fromEvent(this.canvas, 'mousedown').subscribe((e: MouseEvent) => {
-      if (e.button === 0) {
-        this.leftClick(e)
-      }
-    })
-    this.inputSysSvc.keyDownEvent.subscribe((k) => {
-      // reset tooltip
-      this.mouseIdle = 0
-      this.labelDesc.style.display = 'none'
-      this.hoveredObject = null
-      if (this.buildSvc.buildMode()) {
-        const ctl =
-          this.keyControlMap.get(this.inputSysSvc.getKey(k.code)) || 'nop'
-        this.propSvc.propControl.next(ctl)
-      }
-    })
-    this.inputSysSvc.keyUpEvent.subscribe(() => {
-      this.mouseIdle = 0
-    })
-    this.propSvc.propControl.subscribe((act: PropCtl) => {
-      if (!this.buildSvc.buildMode()) {
-        return
-      }
-      if (this.buildSvc.selectedCell().page != null) {
-        this.buildSvc.cellControl.next({
-          action: act,
-          cameraDirection: this.cameraDirection
-        })
-        return
-      }
-      if (act === 'delete') {
-        // Remove selected props from scene and do nothing else
-        const props = [...this.buildSvc.selectedProps()]
-        this.buildSvc.deselectProp()
-        for (const prop of props) {
-          this.removeObject(prop)
+    this.subscriptions.add(
+      fromEvent(this.canvas, 'contextmenu').subscribe((e: MouseEvent) =>
+        this.rightClick(e)
+      )
+    )
+    this.subscriptions.add(
+      fromEvent(this.canvas, 'mousemove').subscribe((e: MouseEvent) => {
+        this.mouseIdle = 0
+        this.pointerDirty = true
+        this.mouse.x = (e.clientX / globalThis.innerWidth) * 2 - 1
+        this.mouse.y = -(e.clientY / globalThis.innerHeight) * 2 + 1
+      })
+    )
+    this.subscriptions.add(
+      fromEvent(this.canvas, 'mousedown').subscribe((e: MouseEvent) => {
+        if (e.button === 0) {
+          this.leftClick(e)
         }
-        return
-      }
-      // Handle prop moving and duplication
-      this.buildSvc.moveProp(act, this.cameraDirection)
-    })
-    timer(0, 100).subscribe(() => {
-      this.mouseIdle++
-      if (this.pointerDirty) {
-        this.pointerDirty = false
-        this.lastPointedProp = this.pointedProp().obj
-        document.body.style.cursor =
-          this.lastPointedProp?.userData?.activate != null
-            ? 'pointer'
-            : 'default'
-      }
-      const prop = this.lastPointedProp
-      if (this.mouseIdle >= 10) {
-        if (prop !== this.hoveredObject) {
-          this.labelDesc.style.display = 'none'
-          this.hoveredObject = prop
-          if (prop?.userData?.desc) {
-            this.labelDesc.style.display = 'block'
-            this.labelDesc.innerHTML = prop.userData.desc.replace(
-              // eslint-disable-next-line no-control-regex
-              /[\u0000-\u002F\u003A-\u0040\u005B-\u0060\u007B-\u00FF]/g,
-              (c: string) => '&#' + `000${c.charCodeAt(0)}`.slice(-4) + ';'
-            )
-            this.labelDesc.style.left =
-              ((this.mouse.x + 1) / 2) * globalThis.innerWidth + 'px'
-            this.labelDesc.style.top =
-              (-(this.mouse.y - 1) / 2) * globalThis.innerHeight + 'px'
+      })
+    )
+    this.subscriptions.add(
+      this.inputSysSvc.keyDownEvent.subscribe((k) => {
+        // reset tooltip
+        this.mouseIdle = 0
+        this.labelDesc.style.display = 'none'
+        this.hoveredObject = null
+        if (this.buildSvc.buildMode()) {
+          const ctl =
+            this.keyControlMap.get(this.inputSysSvc.getKey(k.code)) || 'nop'
+          this.propSvc.propControl.next(ctl)
+        }
+      })
+    )
+    this.subscriptions.add(
+      this.inputSysSvc.keyUpEvent.subscribe(() => {
+        this.mouseIdle = 0
+      })
+    )
+    this.subscriptions.add(
+      this.propSvc.propControl.subscribe((act: PropCtl) => {
+        if (!this.buildSvc.buildMode()) {
+          return
+        }
+        if (this.buildSvc.selectedCell().page != null) {
+          this.buildSvc.cellControl.next({
+            action: act,
+            cameraDirection: this.cameraDirection
+          })
+          return
+        }
+        if (act === 'delete') {
+          // Remove selected props from scene and do nothing else
+          const props = [...this.buildSvc.selectedProps()]
+          this.buildSvc.deselectProp()
+          for (const prop of props) {
+            this.removeObject(prop)
           }
+          return
         }
-        this.mouseIdle = 5
-      }
-    })
+        // Handle prop moving and duplication
+        this.buildSvc.moveProp(act, this.cameraDirection)
+      })
+    )
+    this.subscriptions.add(
+      timer(0, 100).subscribe(() => {
+        this.mouseIdle++
+        if (this.pointerDirty) {
+          this.pointerDirty = false
+          this.lastPointedProp = this.pointedProp().obj
+          document.body.style.cursor =
+            this.lastPointedProp?.userData?.activate != null
+              ? 'pointer'
+              : 'default'
+        }
+        const prop = this.lastPointedProp
+        if (this.mouseIdle >= 10) {
+          if (prop !== this.hoveredObject) {
+            this.labelDesc.style.display = 'none'
+            this.hoveredObject = prop
+            if (prop?.userData?.desc) {
+              this.labelDesc.style.display = 'block'
+              this.labelDesc.innerHTML = prop.userData.desc.replace(
+                // eslint-disable-next-line no-control-regex
+                /[\u0000-\u002F\u003A-\u0040\u005B-\u0060\u007B-\u00FF]/g,
+                (c: string) => '&#' + `000${c.charCodeAt(0)}`.slice(-4) + ';'
+              )
+              this.labelDesc.style.left =
+                ((this.mouse.x + 1) / 2) * globalThis.innerWidth + 'px'
+              this.labelDesc.style.top =
+                (-(this.mouse.y - 1) / 2) * globalThis.innerHeight + 'px'
+            }
+          }
+          this.mouseIdle = 5
+        }
+      })
+    )
   }
 
   setCamera(cameraType: number) {

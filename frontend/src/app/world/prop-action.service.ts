@@ -53,6 +53,37 @@ import {PropService} from './prop.service'
 const triggers = ['activate', 'adone', 'bump', 'create'] as const
 type Trigger = (typeof triggers)[number]
 
+interface ActionCommand {
+  commandType?: string
+  targetName?: string
+  mask?: string | boolean
+  tag?: string
+  animation?: string
+  imageCount?: number
+  frameCount?: number
+  frameDelay?: number
+  frameList?: number[]
+  loop?: boolean
+  reset?: boolean
+  color?: {r: number; g: number; b: number}
+  bcolor?: {r: number; g: number; b: number}
+  resource?: string
+  size?: number
+  brightness?: number
+  radius?: number
+  fx?: string
+  url?: string
+  distance?: {x: number; y: number; z: number}
+  speed?: {x: number; y: number; z: number}
+  time?: number
+  wait?: number
+  text?: string
+  value?: boolean
+  texture?: string
+  coordinates?: Record<string, unknown>
+  worldName?: string
+}
+
 @Service()
 export class PropActionService {
   private audioLoader = new AudioLoader()
@@ -144,7 +175,7 @@ export class PropActionService {
     try {
       const parsedActions = await this.workerSvc.parseAction(prop.userData.act)
       Object.entries(parsedActions).forEach(([trigger, action]) =>
-        this.parseAction(prop, trigger as Trigger, action)
+        this.parseAction(prop, trigger as Trigger, action as ActionCommand[])
       )
     } catch (error) {
       console.error('Error parsing actions:', error)
@@ -176,7 +207,11 @@ export class PropActionService {
    * @param trigger The trigger string (e.g. create)
    * @param commands The parsed object for this trigger
    */
-  private parseAction(prop: Group, trigger: Trigger, commands: any) {
+  private parseAction(
+    prop: Group,
+    trigger: Trigger,
+    commands: ActionCommand[]
+  ) {
     prop.userData[trigger] = {}
     for (const cmd of commands) {
       switch (cmd.commandType) {
@@ -190,9 +225,9 @@ export class PropActionService {
             imageCount: cmd.imageCount,
             frameCount: cmd.frameCount,
             frameDelay: cmd.frameDelay,
-            frameList: cmd.frameList.length
+            frameList: cmd.frameList?.length
               ? cmd.frameList
-              : Array.from({length: cmd.imageCount}, (_, i) => i + 1)
+              : Array.from({length: cmd.imageCount ?? 0}, (_, i) => i + 1)
           })
           break
         case 'astart':
@@ -317,7 +352,7 @@ export class PropActionService {
                 ? cmd.texture.substring(0, cmd.texture.lastIndexOf('.'))
                 : cmd.texture,
             mask:
-              cmd.mask != null && cmd.mask.lastIndexOf('.') !== -1
+              typeof cmd.mask === 'string' && cmd.mask.lastIndexOf('.') !== -1
                 ? cmd.mask.substring(0, cmd.mask.lastIndexOf('.'))
                 : cmd.mask,
             tag: cmd.tag,
@@ -362,8 +397,8 @@ export class PropActionService {
    */
   private applyCommand(
     prop: Group,
-    commandArray: any[],
-    callback: CallableFunction
+    commandArray: ActionCommand[],
+    callback: (target: Group, command: ActionCommand) => void
   ) {
     for (const command of commandArray) {
       if (command.targetName == null) {
@@ -375,7 +410,7 @@ export class PropActionService {
           'name',
           command.targetName
         ).forEach((child) => {
-          callback(child, command)
+          callback(child as Group, command)
           child.userData.onUpdate()
         })
       }
@@ -438,7 +473,7 @@ export class PropActionService {
         target.userData.texturing = this.applyTexture(
           target,
           command.texture,
-          command.mask,
+          typeof command.mask === 'string' ? command.mask : null,
           command.tag
         )
       })

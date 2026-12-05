@@ -595,8 +595,6 @@ export class WorldService {
         this.worldId(),
         x * this.chunkWidth - this.chunkWidth / 2,
         x * this.chunkWidth + this.chunkWidth / 2,
-        null,
-        null,
         z * this.chunkDepth - this.chunkDepth / 2,
         z * this.chunkDepth + this.chunkDepth / 2
       )
