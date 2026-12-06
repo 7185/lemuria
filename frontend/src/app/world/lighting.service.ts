@@ -124,6 +124,11 @@ export class LightingService {
     })
   }
 
+  reset() {
+    this.worldFog.set({color: COLORS.navy, near: 0, far: 120, enabled: false})
+    this.waterFog.set({color: COLORS.cyan, far: 120, enabled: false})
+  }
+
   updateDirLight(playerPos: Vector3Like) {
     this.dirLight.position.set(
       -50 + playerPos.x,

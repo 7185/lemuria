@@ -57,6 +57,12 @@ export class RemoteUsers {
     this.node.remove(group)
   }
 
+  clear() {
+    for (const user of [...this.list()]) {
+      this.remove(user)
+    }
+  }
+
   list(): Group[] {
     return this.node.children as Group[]
   }

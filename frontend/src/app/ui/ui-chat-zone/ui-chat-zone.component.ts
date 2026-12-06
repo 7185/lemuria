@@ -1,4 +1,5 @@
 import {Component, inject, signal, viewChild} from '@angular/core'
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop'
 import {FormsModule} from '@angular/forms'
 import {MatIconButton} from '@angular/material/button'
 import {MatFormField, MatPrefix} from '@angular/material/form-field'
@@ -58,7 +59,7 @@ export class UiChatZoneComponent {
   protected colors = {}
 
   constructor() {
-    this.socket.messages.subscribe((msg) => {
+    this.socket.messages.pipe(takeUntilDestroyed()).subscribe((msg) => {
       if (!['msg', 'err', 'join', 'part', 'info'].includes(msg.type)) {
         return
       }
@@ -70,7 +71,7 @@ export class UiChatZoneComponent {
       if (this.virtualScroller() == null) return
       this.virtualScroller().scrollInto(msg)
     })
-    this.settings.updated.subscribe(() => {
+    this.settings.updated.pipe(takeUntilDestroyed()).subscribe(() => {
       this.verticalChat.set(this.settings.get('verticalChat') ?? true)
     })
   }

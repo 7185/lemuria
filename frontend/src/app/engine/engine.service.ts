@@ -247,7 +247,7 @@ export class EngineService {
     this.camera.position.setY(0)
     this.lodCamera = this.camera.clone()
     this.scene.add(this.lodCamera)
-    this.player.entity.attach(this.camera)
+    this.player.entity.add(this.camera)
 
     this.thirdCamera = new PerspectiveCamera(
       50,
@@ -258,7 +258,7 @@ export class EngineService {
     this.thirdCamera.rotation.order = 'YXZ'
     this.thirdCamera.position.setZ(6)
     this.thirdCamera.position.setY(0.2)
-    this.camera.attach(this.thirdCamera)
+    this.camera.add(this.thirdCamera)
 
     this.thirdFrontCamera = new PerspectiveCamera(
       50,
@@ -270,7 +270,7 @@ export class EngineService {
     this.thirdFrontCamera.position.setZ(-6)
     this.thirdFrontCamera.position.setY(0.2)
     this.thirdFrontCamera.rotation.y = Math.PI
-    this.camera.attach(this.thirdFrontCamera)
+    this.camera.add(this.thirdFrontCamera)
 
     this.audioSvc.addListener(this.camera)
 
@@ -295,6 +295,7 @@ export class EngineService {
     for (const prop of [...this.objectsNode.children]) {
       this.removeObject(prop as Group)
     }
+    this.chunkLODMap.clear()
     this.sprites.clear()
     this.coronaObjects.clear()
     this.animatedObjects.clear()
@@ -307,14 +308,22 @@ export class EngineService {
 
   clearScene() {
     this.clearObjects()
-    this.scene.traverse((child: Object3D) => {
+    this.remoteUsers.clear()
+    this.camera?.removeFromParent()
+    this.skySvc.group.removeFromParent()
+    this.lightingSvc.group.removeFromParent()
+    this.player.entity.removeFromParent()
+    this.player.avatar.clear()
+    this.player.setPos({x: 0, y: 0, z: 0}, 0)
+
+    for (const child of [...this.worldNode.children]) {
       disposeGroupGeometries(child as Group)
       disposeGroupMaterials(child as Group)
-    })
-    // Outside of traverse because the children size might change
-    for (const child of this.scene.children) {
-      child.parent.remove(child)
+      this.worldNode.remove(child)
     }
+    this.terrain = null
+    this.water = null
+    this.scene?.clear()
   }
 
   updateBoundingBox(height?: number) {

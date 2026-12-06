@@ -126,6 +126,18 @@ export class SkyService {
     ])
   }
 
+  reset() {
+    this.setSkybox({
+      skybox: '',
+      top_color: [0, 0, 0],
+      north_color: [0, 0, 0],
+      east_color: [0, 0, 0],
+      south_color: [0, 0, 0],
+      west_color: [0, 0, 0],
+      bottom_color: [0, 0, 0]
+    })
+  }
+
   updateCloudLayer(index: number, patch: Partial<CloudLayer>) {
     this.clouds.update((layers) =>
       layers.map((layer, i) => (i === index ? {...layer, ...patch} : layer))

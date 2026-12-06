@@ -1,7 +1,7 @@
 import type {Vector3Like} from 'three'
 import {KeyValuePipe} from '@angular/common'
 import {Component, inject, signal} from '@angular/core'
-import {toObservable} from '@angular/core/rxjs-interop'
+import {takeUntilDestroyed, toObservable} from '@angular/core/rxjs-interop'
 import {MatBadge} from '@angular/material/badge'
 import {MatIconButton} from '@angular/material/button'
 import {MatDialog} from '@angular/material/dialog'
@@ -144,7 +144,7 @@ export class UiToolbarComponent {
             isNew: true
           }
           if (this.home.world || this.home.position) {
-            this.teleportSvc.teleport.set(this.home)
+            this.teleportSvc.teleport.set({...this.home})
           }
         })
     })
@@ -168,7 +168,7 @@ export class UiToolbarComponent {
         this.compassRot.set(o.theta)
       })
 
-    this.settings.updated.subscribe(() => {
+    this.settings.updated.pipe(takeUntilDestroyed()).subscribe(() => {
       const home = this.settings.get('home')
       this.home = {
         world: home?.world,

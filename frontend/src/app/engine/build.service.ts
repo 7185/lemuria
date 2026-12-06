@@ -417,18 +417,46 @@ export class BuildService {
     }
   }
 
-  private copyProps(props: Group[], dx: number, dz: number) {
-    const clones = props.map((orig) => {
+  private cloneProp(orig: Group): Group {
+    const savedUserData = orig.userData
+    const corona = savedUserData.coronaObj as Object3D | undefined
+    orig.userData = {}
+    corona?.removeFromParent()
+    try {
       const clone = orig.clone()
+      clone.userData = {
+        id: savedUserData.id,
+        date: savedUserData.date,
+        desc: savedUserData.desc,
+        act: savedUserData.act,
+        box: savedUserData.box ? {...savedUserData.box} : undefined,
+        boxCenter: savedUserData.boxCenter
+          ? {...savedUserData.boxCenter}
+          : undefined,
+        rwx: savedUserData.rwx ? {...savedUserData.rwx} : undefined,
+        isError: savedUserData.isError,
+        posOrig: savedUserData.posOrig?.clone(),
+        rotOrig: savedUserData.rotOrig?.clone()
+      }
       clone.traverse((child: Object3D) => {
         if (child instanceof Mesh && Array.isArray(child.material)) {
           child.material = [...child.material]
         }
       })
+      return clone
+    } finally {
+      orig.userData = savedUserData
+      if (corona != null) {
+        orig.add(corona)
+      }
+    }
+  }
+
+  private copyProps(props: Group[], dx: number, dz: number) {
+    const clones = props.map((orig) => {
+      const clone = this.cloneProp(orig)
       this.initPropCallbacks(clone)
       this.propChanged.next({newProp: clone})
-      clone.userData.posOrig = orig.userData.posOrig?.clone()
-      clone.userData.rotOrig = orig.userData.rotOrig?.clone()
       orig.parent.add(clone)
       this.removePropSelectionBox(orig)
       this.addPropSelectionBox(clone)

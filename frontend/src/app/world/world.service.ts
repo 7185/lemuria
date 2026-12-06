@@ -285,7 +285,7 @@ export class WorldService {
   }
 
   initWorld() {
-    this.destroyWorld()
+    this.uAvatarListener?.unsubscribe()
 
     // listeners
     // other avatars
@@ -308,6 +308,21 @@ export class WorldService {
     this.resetChunks()
     this.engineSvc.resetChunkLODMap()
     this.uAvatarListener?.unsubscribe()
+    this.worldId.set(0)
+    this.worldName = 'Nowhere'
+    this.worldEntry = null
+    this.propSvc.path.set('')
+    this.propSvc.cleanCache()
+    this.anmSvc.cleanCache()
+    this.terrainSvc.setTerrain(null)
+    this.terrainSvc.setWater(null)
+    this.skySvc.reset()
+    this.lightingSvc.reset()
+    this.teleportSvc.teleport.set({
+      world: 'Nowhere',
+      position: '0N 0W',
+      isNew: false
+    })
   }
 
   set visibility(visibility: number) {
