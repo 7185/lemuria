@@ -3,6 +3,7 @@
 
 import asyncio
 import contextlib
+import os
 import tomllib
 
 from cachelib import SimpleCache
@@ -24,6 +25,9 @@ with open('config.toml', 'rb') as config_file:
 app = Quart(__name__)
 app.config.from_mapping(toml_data)
 config = app.config
+
+if (cookie_secure := os.environ.get('LEMURIA_COOKIE_SECURE')) is not None:
+    config['JWT_COOKIE_SECURE'] = cookie_secure.strip().lower() in ('1', 'true', 'yes')
 
 app.static_folder = config['STATIC_PATH']
 app.template_folder = config['STATIC_PATH']

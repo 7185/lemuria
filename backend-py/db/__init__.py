@@ -59,7 +59,7 @@ CREATE INDEX IF NOT EXISTS "prop_wid_x_z_idx" ON "prop"("wid", "x", "z");
 
 
 def get_db_path() -> str:
-    raw = os.environ.get('DATABASE_URL') or 'app.db'
+    raw = os.environ.get('LEMURIA_DATABASE_URL') or 'app.db'
     return raw.removeprefix('file:')
 
 

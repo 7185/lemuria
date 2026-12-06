@@ -7,7 +7,7 @@ export default defineConfig({
     isolate: false,
     root: './',
     env: {
-      DATABASE_URL: ':memory:'
+      LEMURIA_DATABASE_URL: ':memory:'
     },
     coverage: {
       provider: 'v8'

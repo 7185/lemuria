@@ -20,7 +20,7 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --inspect --logHeapUsage --no-file-parallelism",
-    "test:e2e": "DATABASE_URL=\"file:app.db\" vitest run --config ./test/vitest.config.mts"
+    "test:e2e": "LEMURIA_DATABASE_URL=\"file:app.db\" vitest run --config ./test/vitest.config.mts"
   },
   "dependencies": {
     "@nestjs/axios": "^12.0.2",
@@ -38,6 +38,7 @@
     "cache-manager": "^7.2.9",
     "class-validator": "^0.15.1",
     "drizzle-orm": "^0.45.4",
+    "ipaddr.js": "^2.5.0",
     "nestjs-pino": "^5.3.2",
     "pino-http": "^11.0.0",
     "pino-pretty": "^13.2.0",

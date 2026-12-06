@@ -1,55 +1,49 @@
 import type {NodeResponse} from '@nestjs/platform-node'
-import {Controller, Get, HttpStatus, Query, Res} from '@nestjs/common'
-import {from, mergeMap} from 'rxjs'
+import {
+  Controller,
+  Get,
+  Header,
+  Headers,
+  Query,
+  Res,
+  UnauthorizedException
+} from '@nestjs/common'
+import {UserService} from '../user/user.service.js'
 import {ProxyService} from './proxy.service.js'
 
 @Controller('/api/v1/proxy')
 export class ProxyController {
-  constructor(private readonly proxyService: ProxyService) {}
+  constructor(
+    private readonly proxyService: ProxyService,
+    private readonly userService: UserService
+  ) {}
 
   @Get('archive')
-  async mediaArchive(
-    @Query()
-    query: {
-      url: string
-      date: string
-    },
-    @Res() res: NodeResponse
+  mediaArchive(
+    @Headers('cookie') cookie: string | undefined,
+    @Query() query: {url?: string; date?: string}
   ) {
-    from(this.proxyService.archive(query.url, query.date))
-      .pipe(mergeMap((archiveResult) => archiveResult))
-      .subscribe({
-        next: async (urlPromise) => {
-          const url = await urlPromise
-          if (Object.keys(url).length > 0) {
-            res.status(HttpStatus.OK).send(url)
-          } else {
-            res.status(HttpStatus.NOT_FOUND).send({})
-          }
-        },
-        error: () => {
-          res.status(HttpStatus.NOT_FOUND).send({})
-        }
-      })
+    this.requireAuth(cookie)
+    return this.proxyService.archive(query.url ?? '', query.date)
   }
 
   @Get('url')
+  @Header('x-content-type-options', 'nosniff')
+  @Header('content-security-policy', "default-src 'none'")
   async mediaProxy(
-    @Query()
-    query: {
-      url: string
-    },
-    @Res() res: NodeResponse
+    @Headers('cookie') cookie: string | undefined,
+    @Query() query: {url?: string},
+    @Res({passthrough: true}) res: NodeResponse
   ) {
-    this.proxyService.proxify(query.url).subscribe({
-      next: (data) => {
-        res.setHeader(
-          'content-type',
-          (data.headers['content-type'] as string) ?? 'application/octet-stream'
-        )
-        res.status(HttpStatus.OK).send(Buffer.from(data.data))
-      },
-      error: () => res.status(HttpStatus.NOT_FOUND).send({})
-    })
+    this.requireAuth(cookie)
+    const {data, contentType} = await this.proxyService.proxify(query.url ?? '')
+    res.setHeader('content-type', contentType)
+    return data
+  }
+
+  private requireAuth(cookie?: string) {
+    if (!this.userService.getUserFromAccessCookie(cookie ?? '').id) {
+      throw new UnauthorizedException()
+    }
   }
 }
