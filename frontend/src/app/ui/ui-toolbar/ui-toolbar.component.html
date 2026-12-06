@@ -171,7 +171,7 @@
   <button
     mat-icon-button
     [title]="t('home')"
-    (click)="teleportSvc.teleport.set(home)"
+    (click)="teleportSvc.teleport.set({...home})"
     [disabled]="!home.world && !home.position"
   >
     <fa-icon [icon]="icon.faHouse" class="text-teal" [fixedWidth]="true" />

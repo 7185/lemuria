@@ -602,7 +602,9 @@ export class PropActionService {
       return EMPTY
     }
     return from(
-      this.textureLoader.loadAsync(`${environment.url.mediaProxy}${remote}`)
+      this.textureLoader.loadAsync(
+        `${environment.url.mediaProxy}${encodeURIComponent(remote)}`
+      )
     ).pipe(
       tap((picture) => this.pictureToProp(prop, picture)),
       catchError(() => {
@@ -631,7 +633,7 @@ export class PropActionService {
     type: string
   }) {
     const url = environment.url.mediaArchive
-      .replace('$1', data.url)
+      .replace('$1', encodeURIComponent(data.url))
       .replace(
         '$2',
         new Date(data.prop.userData.date * 1000)
@@ -890,7 +892,7 @@ export class PropActionService {
     let remote = ''
     if (this.remoteUrl.test(url)) {
       remote = url
-      url = `${environment.url.mediaProxy}${url}`
+      url = `${environment.url.mediaProxy}${encodeURIComponent(url)}`
     } else {
       url = `${this.propSvc.audioPath()}/${url}`
     }
@@ -921,7 +923,7 @@ export class PropActionService {
     let remote = ''
     if (this.remoteUrl.test(url)) {
       remote = url
-      url = `${environment.url.mediaProxy}${url}`
+      url = `${environment.url.mediaProxy}${encodeURIComponent(url)}`
     } else {
       url = `${this.propSvc.audioPath()}/${url}`
     }

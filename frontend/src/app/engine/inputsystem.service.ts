@@ -92,11 +92,26 @@ export class InputSystemService {
 
   constructor() {
     this.keyMap = new Map(this.settings.get('keymap') ?? this.defaultKeymap)
+    fromEvent(window, 'blur').subscribe(() => this.resetControls())
   }
 
-  clearKeys() {
-    this.keyMap.clear()
+  clearKeys(keys?: PressedKey[]) {
+    if (keys == null) {
+      this.keyMap.clear()
+    } else {
+      for (const [code, action] of this.keyMap) {
+        if (keys.includes(action)) {
+          this.keyMap.delete(code)
+        }
+      }
+    }
     this.saveKeyMap()
+  }
+
+  resetControls() {
+    for (const key of pressedKeys) {
+      this.controls[key] = false
+    }
   }
 
   getKeyMap() {

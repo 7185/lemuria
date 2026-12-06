@@ -118,7 +118,7 @@ export class UiControlsComponent {
   }
 
   setKeymap(): void {
-    this.inputSysSvc.clearKeys()
+    this.inputSysSvc.clearKeys(this.controlsKeys)
     this.controlsKeymap.forEach(
       (keys: [string | null, string | null], index) => {
         keys

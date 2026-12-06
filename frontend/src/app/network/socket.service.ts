@@ -84,6 +84,9 @@ export class SocketService {
       }
     })
     this.posTimer = interval(200).subscribe(() => {
+      if (!this.connected) {
+        return
+      }
       const {gesture, state} = this.engineSvc
 
       for (const [i, vec] of this.engineSvc.position.entries()) {
@@ -139,6 +142,8 @@ export class SocketService {
   disconnect() {
     this.connected = false
     this.connecting = false
+    this.lastSentState = null
+    this.lastSentGesture = null
     this.userSvc.clearList()
     this.posTimer?.unsubscribe()
   }
