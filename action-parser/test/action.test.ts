@@ -1015,3 +1015,44 @@ test('invalid numeric parameter is ignored instead of producing NaN', () => {
     ]
   })
 })
+
+test('identifiers starting with a keyword followed by punctuation', () => {
+  expect(
+    parser.parse(
+      'create texture light.jpg mask=mask.zip, sound sound.wav, name light-1; activate url name.com'
+    )
+  ).toStrictEqual({
+    create: [
+      {
+        commandType: 'texture',
+        texture: 'light.jpg',
+        mask: 'mask.zip'
+      },
+      {
+        commandType: 'sound',
+        resource: 'sound.wav'
+      },
+      {
+        commandType: 'name',
+        targetName: 'light-1'
+      }
+    ],
+    activate: [
+      {
+        commandType: 'url',
+        resource: 'name.com'
+      }
+    ]
+  })
+})
+
+test('teleport and warp reject NaN coords and clear worldName on invalid coords', () => {
+  expect(parser.parse('activate teleport + -')).toStrictEqual({})
+  expect(parser.parse('activate teleport 10n e')).toStrictEqual({})
+  expect(parser.parse('activate teleport 10n 10e fooa')).toStrictEqual({})
+  expect(parser.parse('activate teleport 10n 10e 5a bar')).toStrictEqual({})
+  expect(parser.parse('activate teleport 10n 10e bar')).toStrictEqual({})
+  expect(parser.parse('activate teleport myworld invalid')).toStrictEqual({})
+  expect(parser.parse('bump warp + -')).toStrictEqual({})
+  expect(parser.parse('bump warp n e')).toStrictEqual({})
+})

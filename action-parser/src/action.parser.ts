@@ -26,222 +26,58 @@ addToken({
   pattern: /[\u0000-\u001F\u0021-\u002B\u002D-\u003A\u003C-\uFFFF]+/,
   categories: [Resource]
 })
-const Enabled = addToken({
-  name: 'Enabled',
-  pattern: /\b(?:on|true|yes)\b/i,
-  categories: [Resource]
-})
-const Disabled = addToken({
-  name: 'Disabled',
-  pattern: /\b(?:off|false|no)\b/i,
-  categories: [Resource]
-})
-const Reset = addToken({
-  name: 'Reset',
-  pattern: /\b(?:no)?reset\b/i,
-  categories: [Resource]
-})
-const Loop = addToken({
-  name: 'Loop',
-  pattern: /\b(?:no)?loop\b/i,
-  categories: [Resource]
-})
-const Sync = addToken({
-  name: 'Sync',
-  pattern: /\b(?:no)?sync\b/i,
-  categories: [Resource]
-})
-const Sign = addToken({
-  name: 'Sign',
-  pattern: /\bsign\b/i,
-  categories: [Resource]
-})
-const Color = addToken({
-  name: 'Color',
-  pattern: /\bcolor\b/i,
-  categories: [Resource]
-})
-const Bcolor = addToken({
-  name: 'Bcolor',
-  pattern: /\bbcolor\b/i,
-  categories: [Resource]
-})
-const Name = addToken({
-  name: 'Name',
-  pattern: /\bname\b/i,
-  categories: [Resource]
-})
-const Mask = addToken({
-  name: 'Mask',
-  pattern: /\bmask\b/i,
-  categories: [Resource]
-})
-const Nomask = addToken({
-  name: 'Nomask',
-  pattern: /\bnomask\b/i,
-  categories: [Resource]
-})
-const Light = addToken({
-  name: 'Light',
-  pattern: /\blight\b/i,
-  categories: [Resource]
-})
-const Corona = addToken({
-  name: 'Corona',
-  pattern: /\bcorona\b/i,
-  categories: [Resource]
-})
-const Noise = addToken({
-  name: 'Noise',
-  pattern: /\bnoise\b/i,
-  categories: [Resource]
-})
-const Sound = addToken({
-  name: 'Sound',
-  pattern: /\bsound\b/i,
-  categories: [Resource]
-})
-const Radius = addToken({
-  name: 'Radius',
-  pattern: /\bradius\b/i,
-  categories: [Resource]
-})
-const Size = addToken({
-  name: 'Size',
-  pattern: /\bsize\b/i,
-  categories: [Resource]
-})
-const Tag = addToken({
-  name: 'Tag',
-  pattern: /\btag\b/i,
-  categories: [Resource]
-})
-const Url = addToken({
-  name: 'Url',
-  pattern: /\burl\b/i,
-  categories: [Resource]
-})
-const Time = addToken({
-  name: 'Time',
-  pattern: /\btime\b/i,
-  categories: [Resource]
-})
-const Wait = addToken({
-  name: 'Wait',
-  pattern: /\bwait\b/i,
-  categories: [Resource]
-})
-const Update = addToken({
-  name: 'Update',
-  pattern: /\bupdate\b/i,
-  categories: [Resource]
-})
-const Type = addToken({
-  name: 'Type',
-  pattern: /\btype\b/i,
-  categories: [Resource]
-})
-const Brightness = addToken({
-  name: 'Brightness',
-  pattern: /\bbrightness\b/i,
-  categories: [Resource]
-})
-const Fx = addToken({name: 'Fx', pattern: /\bfx\b/i, categories: [Resource]})
-const Angle = addToken({
-  name: 'Angle',
-  pattern: /\bangle\b/i,
-  categories: [Resource]
-})
-const Animate = addToken({
-  name: 'Animate',
-  pattern: /\banimate\b/i,
-  categories: [Resource]
-})
-const Astart = addToken({
-  name: 'Astart',
-  pattern: /\bastart\b/i,
-  categories: [Resource]
-})
-const Astop = addToken({
-  name: 'Astop',
-  pattern: /\bastop\b/i,
-  categories: [Resource]
-})
-const Pitch = addToken({
-  name: 'Pitch',
-  pattern: /\bpitch\b/i,
-  categories: [Resource]
-})
-const Examine = addToken({
-  name: 'Examine',
-  pattern: /\bexamine\b/i,
-  categories: [Resource]
-})
-const Media = addToken({
-  name: 'Media',
-  pattern: /\bmedia\b/i,
-  categories: [Resource]
-})
-const Move = addToken({
-  name: 'Move',
-  pattern: /\bmove\b/i,
-  categories: [Resource]
-})
-const Picture = addToken({
-  name: 'Picture',
-  pattern: /\bpicture\b/i,
-  categories: [Resource]
-})
-const Rotate = addToken({
-  name: 'Rotate',
-  pattern: /\brotate\b/i,
-  categories: [Resource]
-})
-const Solid = addToken({
-  name: 'Solid',
-  pattern: /\bsolid\b/i,
-  categories: [Resource]
-})
-const Visible = addToken({
-  name: 'Visible',
-  pattern: /\bvisible\b/i,
-  categories: [Resource]
-})
-const Teleport = addToken({
-  name: 'Teleport',
-  pattern: /\bteleport\b/i,
-  categories: [Resource]
-})
-const Warp = addToken({
-  name: 'Warp',
-  pattern: /\bwarp\b/i,
-  categories: [Resource]
-})
-const Texture = addToken({
-  name: 'Texture',
-  pattern: /\btexture\b/i,
-  categories: [Resource]
-})
-const Adone = addToken({
-  name: 'Adone',
-  pattern: /\badone\b/i,
-  categories: [Resource]
-})
-const Bump = addToken({
-  name: 'Bump',
-  pattern: /\bbump\b/i,
-  categories: [Resource]
-})
-const Activate = addToken({
-  name: 'Activate',
-  pattern: /\bactivate\b/i,
-  categories: [Resource]
-})
-const Create = addToken({
-  name: 'Create',
-  pattern: /\bcreate\b/i,
-  categories: [Resource]
-})
+
+const addKeyword = (name: string, keyword: string) =>
+  addToken({
+    name,
+    pattern: new RegExp(`${keyword}(?![^\\s,;=])`, 'i'),
+    categories: [Resource]
+  })
+
+const Enabled = addKeyword('Enabled', '(?:on|true|yes)')
+const Disabled = addKeyword('Disabled', '(?:off|false|no)')
+const Reset = addKeyword('Reset', '(?:no)?reset')
+const Loop = addKeyword('Loop', '(?:no)?loop')
+const Sync = addKeyword('Sync', '(?:no)?sync')
+const Sign = addKeyword('Sign', 'sign')
+const Color = addKeyword('Color', 'color')
+const Bcolor = addKeyword('Bcolor', 'bcolor')
+const Name = addKeyword('Name', 'name')
+const Mask = addKeyword('Mask', 'mask')
+const Nomask = addKeyword('Nomask', 'nomask')
+const Light = addKeyword('Light', 'light')
+const Corona = addKeyword('Corona', 'corona')
+const Noise = addKeyword('Noise', 'noise')
+const Sound = addKeyword('Sound', 'sound')
+const Radius = addKeyword('Radius', 'radius')
+const Size = addKeyword('Size', 'size')
+const Tag = addKeyword('Tag', 'tag')
+const Url = addKeyword('Url', 'url')
+const Time = addKeyword('Time', 'time')
+const Wait = addKeyword('Wait', 'wait')
+const Update = addKeyword('Update', 'update')
+const Type = addKeyword('Type', 'type')
+const Brightness = addKeyword('Brightness', 'brightness')
+const Fx = addKeyword('Fx', 'fx')
+const Angle = addKeyword('Angle', 'angle')
+const Animate = addKeyword('Animate', 'animate')
+const Astart = addKeyword('Astart', 'astart')
+const Astop = addKeyword('Astop', 'astop')
+const Pitch = addKeyword('Pitch', 'pitch')
+const Examine = addKeyword('Examine', 'examine')
+const Media = addKeyword('Media', 'media')
+const Move = addKeyword('Move', 'move')
+const Picture = addKeyword('Picture', 'picture')
+const Rotate = addKeyword('Rotate', 'rotate')
+const Solid = addKeyword('Solid', 'solid')
+const Visible = addKeyword('Visible', 'visible')
+const Teleport = addKeyword('Teleport', 'teleport')
+const Warp = addKeyword('Warp', 'warp')
+const Texture = addKeyword('Texture', 'texture')
+const Adone = addKeyword('Adone', 'adone')
+const Bump = addKeyword('Bump', 'bump')
+const Activate = addKeyword('Activate', 'activate')
+const Create = addKeyword('Create', 'create')
 const Equals = addToken({
   name: 'Equals',
   pattern: /=/,

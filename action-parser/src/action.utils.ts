@@ -66,6 +66,7 @@ export const colorStringToRGB = (color: string) => {
 export const visitCoords = (
   res: {
     commandType?: string
+    worldName?: string
     coordinates?: {
       direction?: number
       type?: string
@@ -81,23 +82,40 @@ export const visitCoords = (
   coordC: string,
   coordD: string
 ) => {
+  const invalidate = () => {
+    delete res.commandType
+    delete res.coordinates
+    delete res.worldName
+  }
+
   res.coordinates = {}
 
   if (/^[+-]/.test(coordA) && /^[+-]/.test(coordB)) {
+    const x = parseFloat(coordA)
+    const y = parseFloat(coordB)
+    if (Number.isNaN(x) || Number.isNaN(y)) {
+      invalidate()
+      return
+    }
     res.coordinates.type = 'relative'
-    res.coordinates.x = parseFloat(coordA)
-    res.coordinates.y = parseFloat(coordB)
+    res.coordinates.x = x
+    res.coordinates.y = y
   } else if (/[ns]$/i.test(coordA) && /[ew]$/i.test(coordB)) {
+    const ns = parseFloat(coordA.slice(0, -1))
+    const ew = parseFloat(coordB.slice(0, -1))
+    if (Number.isNaN(ns) || Number.isNaN(ew)) {
+      invalidate()
+      return
+    }
     const signA = /n$/i.test(coordA) ? 1 : -1
     const signB = /e$/i.test(coordB) ? 1 : -1
 
     res.coordinates.type = 'absolute'
-    res.coordinates.ns = signA * parseFloat(coordA.slice(0, -1))
-    res.coordinates.ew = signB * parseFloat(coordB.slice(0, -1))
+    res.coordinates.ns = signA * ns
+    res.coordinates.ew = signB * ew
   } else {
     // Invalid, delete all keys
-    delete res.commandType
-    delete res.coordinates
+    invalidate()
     return
   }
 
@@ -107,35 +125,44 @@ export const visitCoords = (
   }
 
   if (/a$/i.test(coordC)) {
-    res.coordinates.altitude = parseFloat(coordC.slice(0, -1))
+    const altitude = parseFloat(coordC.slice(0, -1))
+    if (Number.isNaN(altitude)) {
+      invalidate()
+      return
+    }
+    res.coordinates.altitude = altitude
     if (coordD == null) {
       // No more values
       return
     }
     // Fourth value can only be direction at this point
-    res.coordinates.direction = parseFloat(coordD)
+    const direction = parseFloat(coordD)
 
-    // But invalid if types are not the same
+    // But invalid if NaN or types are not the same
     if (
+      Number.isNaN(direction) ||
       (/^[+-]/.test(coordD) && res.coordinates.type === 'absolute') ||
       (!/^[+-]/.test(coordD) && res.coordinates.type === 'relative')
     ) {
-      delete res.commandType
-      delete res.coordinates
+      invalidate()
+      return
     }
+    res.coordinates.direction = direction
     return
   }
   // No altitude, so third value is direction
-  res.coordinates.direction = parseFloat(coordC)
+  const direction = parseFloat(coordC)
 
-  // But invalid if types are not the same
+  // But invalid if NaN or types are not the same
   if (
+    Number.isNaN(direction) ||
     (/^[+-]/.test(coordC) && res.coordinates.type === 'absolute') ||
     (!/^[+-]/.test(coordC) && res.coordinates.type === 'relative')
   ) {
-    delete res.commandType
-    delete res.coordinates
+    invalidate()
+    return
   }
+  res.coordinates.direction = direction
 }
 
 export const splitActions = (inputText: string): string[] => {
