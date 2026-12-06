@@ -32,7 +32,6 @@ USER nobody
 
 FROM platformatic/node-caged:26-slim AS node
 EXPOSE 8080
-ENV NODE_PATH="/root/node_modules"
 ENV LEMURIA_DATABASE_URL="file:/app.db"
 ENV LEMURIA_COOKIE_SECURE="true"
 WORKDIR /root
@@ -44,9 +43,10 @@ RUN npm -w backend ci --include-workspace-root --ignore-scripts && \
     mv backend/dist / && \
     npm -w backend prune --omit=dev && \
     npx -y nm-prune --force && \
+    mv node_modules / && \
     rm package*json && \
     rm -rf .cache .npm backend && \
-    chown nobody: -R /root /dist /static
+    chown nobody: -R /root /dist /node_modules /static
 CMD ["node", "/dist/src/main"]
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
   CMD ["node", "-e", "fetch('http://localhost:8080/readyz').then(x=>x.status==200?process.exit(0):process.exit(1)).catch(()=>process.exit(1))"]
@@ -55,7 +55,7 @@ USER nobody
 
 FROM gcr.io/distroless/nodejs26-debian13:nonroot AS node-distroless
 EXPOSE 8080
-COPY --from=node --chown=nonroot:nonroot /root/node_modules /node_modules
+COPY --from=node --chown=nonroot:nonroot /node_modules /node_modules
 COPY --from=node --chown=nonroot:nonroot /dist /dist
 COPY --from=node --chown=nonroot:nonroot /static /static
 ENV LEMURIA_DATABASE_URL="file:/app.db"

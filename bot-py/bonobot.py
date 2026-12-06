@@ -25,21 +25,22 @@ class Bonobot(Bot):
         length = (dx ** 2 + dz ** 2) ** 0.5
         direction = atan2(dx, dz) + pi
         self.state = 'walk'
-        num_step = int(length * (1 / self.move_speed))
-        if num_step > 0:
-            x_gap = dx / num_step
-            z_gap = dz / num_step
-            gaps = [[self.x + i * x_gap, self.z + i * z_gap] for i in range(1, num_step + 1)]
-        else:
-            gaps = [[dest_x, dest_z]]
-        for step in gaps:
+        start_x = self.x
+        start_z = self.z
+        num_step = max(1, int(length / self.move_speed))
+        x_gap = dx / num_step
+        z_gap = dz / num_step
+        for i in range(1, num_step + 1):
             if thread_id != self.current_move_thread:
                 break
-            self.set_position(step[0], self.y, step[1], yaw=direction)
+            step_x = dest_x if i == num_step else start_x + i * x_gap
+            step_z = dest_z if i == num_step else start_z + i * z_gap
+            self.set_position(step_x, self.y, step_z, yaw=direction)
             await self.send_position()
             await asyncio.sleep(tick / 1e3)
-        self.state = 'idle'
-        await self.send_position()
+        if thread_id == self.current_move_thread:
+            self.state = 'idle'
+            await self.send_position()
 
     async def on_connected(self) -> None:
         await self.change_avatar(self.avatar)
@@ -66,11 +67,14 @@ class Bonobot(Bot):
         print(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] <{name}> {msg}")
 
         # Return early if the message is from the bot itself
-        if user.name == self.name:
+        if user is not None and user.name == self.name:
             return
 
         # Parse the message and extract the command and arguments
-        command, *args = msg.split()
+        parts = msg.split()
+        if not parts:
+            return
+        command, *args = parts
 
         # Handle the different commands
         if command == "!list":
@@ -97,7 +101,7 @@ class Bonobot(Bot):
                 value = int(args[0])
             except (IndexError, ValueError):
                 value = 1
-            self.move_speed = value
+            self.move_speed = min(value, 100) if value > 0 else 1
             await self.send_msg(f"Running at {self.move_speed}")
         elif command == "!change":
             await self.change_avatar(randint(0, 16))

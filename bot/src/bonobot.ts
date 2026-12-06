@@ -25,22 +25,17 @@ class Bonobot extends Bot {
     const length = Math.sqrt(dx ** 2 + dz ** 2)
     const direction = Math.atan2(dx, dz) + Math.PI
     this.state = 'walk'
-    const numStep = Math.floor(length * (1 / this.moveSpeed))
-    let gaps: [number, number][]
-    if (numStep > 0) {
-      const xGap = dx / numStep
-      const zGap = dz / numStep
-      gaps = Array.from({length: numStep}, (_, i) => [
-        this.x + (i + 1) * xGap,
-        this.z + (i + 1) * zGap
-      ])
-    } else {
-      gaps = [[destX, destZ]]
-    }
-    for (const [stepX, stepZ] of gaps) {
+    const startX = this.x
+    const startZ = this.z
+    const numStep = Math.max(1, Math.floor(length / this.moveSpeed))
+    const xGap = dx / numStep
+    const zGap = dz / numStep
+    for (let i = 1; i <= numStep; i++) {
       if (threadId !== this.currentMoveThread) {
         break
       }
+      const stepX = i === numStep ? destX : startX + i * xGap
+      const stepZ = i === numStep ? destZ : startZ + i * zGap
       this.setPosition(stepX, this.y, stepZ, 0, direction, 0)
       await this.sendPosition()
       await setTimeout(tick)
@@ -127,7 +122,9 @@ class Bonobot extends Bot {
         break
       }
       case '!speed': {
-        this.moveSpeed = parseInt(args[0]) || 1
+        const parsed = parseInt(args[0], 10)
+        this.moveSpeed =
+          Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 100) : 1
         await this.sendMsg(`Running at ${this.moveSpeed}`)
         break
       }

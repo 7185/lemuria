@@ -152,6 +152,8 @@ class Bot(User):
                 await self._process_msg(msg)
             except websockets.exceptions.ConnectionClosed:
                 break
+            except Exception as err:
+                print(f'Error handling WebSocket message: {err}')
 
     async def login(self) -> None:
         async with httpx.AsyncClient() as client:

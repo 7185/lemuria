@@ -106,3 +106,4 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm -w bot ci --include-workspace-root
       - run: npm -w bot run lint
+      - run: npm -w bot run typecheck

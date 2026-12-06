@@ -289,20 +289,32 @@ class Bot extends User {
     })
 
     this.ws.on('open', async () => {
-      this.log('@ Connected')
-      this.connected = true
-      await this._callback('on_connected')
+      try {
+        this.log('@ Connected')
+        this.connected = true
+        await this._callback('on_connected')
+      } catch (error) {
+        console.error('Error in open handler:', error)
+      }
     })
 
     this.ws.on('message', async (data: WebSocket.Data) => {
-      const msg = JSON.parse(data.toString())
-      await this._processMsg(msg)
+      try {
+        const msg = JSON.parse(data.toString())
+        await this._processMsg(msg)
+      } catch (error) {
+        console.error('Error handling WebSocket message:', error)
+      }
     })
 
     this.ws.on('close', async () => {
-      this.connected = false
-      this.log('@ Disconnected')
-      await this._callback('on_disconnected')
+      try {
+        this.connected = false
+        this.log('@ Disconnected')
+        await this._callback('on_disconnected')
+      } catch (error) {
+        console.error('Error in close handler:', error)
+      }
     })
 
     this.ws.on('error', (error: Error) => {
