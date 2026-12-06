@@ -18,6 +18,7 @@ const bootstrap = async () => {
     }
   )
 
+  app.enableShutdownHooks()
   app.useLogger(app.get(Logger))
   app.useWebSocketAdapter(new WsAdapter(app))
 

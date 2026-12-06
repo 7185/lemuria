@@ -2,10 +2,18 @@
 """User module"""
 
 import contextlib
+import time
 from quart import current_app
 from utils.timer import Timer
 
 authorized_users = set()
+
+
+def purge_expired_sessions(max_age: float) -> None:
+    cutoff = time.time() - max_age
+    for user in list(authorized_users):
+        if not user.connected and user.last_seen < cutoff:
+            authorized_users.discard(user)
 
 async def broadcast(message):
     for user in [u for u in list(authorized_users) if u.connected]:
@@ -42,6 +50,7 @@ class User:
         self.gesture = None
         self.world = 0
         self.pos_timer = None
+        self.last_seen = time.time()
 
     async def _resolve(self):
         if not self._resolved:

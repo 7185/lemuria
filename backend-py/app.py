@@ -4,6 +4,7 @@
 import asyncio
 import contextlib
 import os
+import time
 import tomllib
 
 from cachelib import SimpleCache
@@ -60,14 +61,18 @@ async def wsocket():
         return
     try:
         data = decode_token(token)
-    except Exception as dummy:
+    except Exception:
         await websocket.close(code=401, reason='Invalid JWT')
+        return
+    if data.get('type') != 'access':
+        await websocket.close(code=401, reason='Invalid JWT type')
         return
 
     user = next((user for user in authorized_users if user.auth_id == data['identity']), None)
     if user is None:
         await websocket.close(code=401, reason='Unknown user')
         return
+    user.last_seen = time.time()
     current_ws = websocket._get_current_object()
     previous_ws = user.websocket
     was_connected = user.connected
@@ -97,6 +102,7 @@ async def wsocket():
         await asyncio.gather(producer, consumer, return_exceptions=True)
         if user.websocket is current_ws:
             user.websocket = None
+            user.last_seen = time.time()
             if user.connected:
                 user.connected = False
                 await user.stop_timer()

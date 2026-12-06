@@ -1,5 +1,9 @@
 import {CACHE_MANAGER} from '@nestjs/cache-manager'
-import {UnauthorizedException} from '@nestjs/common'
+import {
+  BadRequestException,
+  NotFoundException,
+  UnauthorizedException
+} from '@nestjs/common'
 import {Test, TestingModule} from '@nestjs/testing'
 import {DbService} from '../db/db.service.js'
 import {prop, world} from '../db/schema.js'
@@ -126,6 +130,26 @@ describe(WorldController.name, () => {
       await expect(offlineController.worldGet('cookie', '1')).rejects.toThrow(
         UnauthorizedException
       )
+    })
+
+    it('should reject non-numeric world ids and unknown worlds', async () => {
+      await expect(controller.worldGet('cookie', 'abc')).rejects.toThrow(
+        BadRequestException
+      )
+      await expect(controller.worldProps('abc', {})).rejects.toThrow(
+        BadRequestException
+      )
+      await expect(controller.worldTerrainPage('abc', {})).rejects.toThrow(
+        BadRequestException
+      )
+
+      const getWorldSpy = vi
+        .spyOn(controller['worldService'], 'getWorld')
+        .mockResolvedValueOnce({id: null} as any)
+      await expect(controller.worldGet('cookie', '999')).rejects.toThrow(
+        NotFoundException
+      )
+      getWorldSpy.mockRestore()
     })
 
     it('should return world 1', async () => {

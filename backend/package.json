@@ -1,11 +1,11 @@
 {
   "name": "@lemuria/backend",
   "version": "0.0.1",
+  "private": true,
   "description": "",
+  "license": "MIT",
   "author": "",
   "type": "module",
-  "private": true,
-  "license": "MIT",
   "scripts": {
     "build": "nest build",
     "format": "oxfmt --write \"{src,test}/**/*.{m,}ts\" \"*.{m,}ts\"",
@@ -13,8 +13,8 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
-    "start:prod": "node dist/main",
-    "lint": "eslint \"{src,test}/**/*.ts\"",
+    "start:prod": "node dist/src/main.js",
+    "lint": "eslint \"{src,test}/**/*.{m,}ts\"",
     "lint:fix": "eslint \"{src,test}/**/*.{m,}ts\" --fix",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -23,6 +23,7 @@
     "test:e2e": "LEMURIA_DATABASE_URL=\"file:app.db\" vitest run --config ./test/vitest.config.mts"
   },
   "dependencies": {
+    "@cacheable/memory": "^2.2.0",
     "@nestjs/axios": "^12.0.2",
     "@nestjs/cache-manager": "^12.0.5",
     "@nestjs/common": "^12.6.3",

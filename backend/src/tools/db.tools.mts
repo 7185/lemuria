@@ -270,7 +270,7 @@ const savePropdump = async (worldName: string, file: string): Promise<void> => {
 
   for (const p of props) {
     const line = `${p.uid} ${p.date} ${p.x} ${p.y} ${p.z} ${p.ya} ${p.pi} ${p.ro} ${p.name.length} ${p.desc?.length || 0} ${p.act?.length || 0} ${p.name}${(p.desc ?? '').replace(/\r\n/g, '\x80\x7f').replace(/\n/g, '\x7f')}${(p.act ?? '').replace(/\r\n/g, '\x80\x7f').replace(/\n/g, '\x7f')}`
-    await fileHandle.write(`${line}\r\n`)
+    await fileHandle.write(Buffer.from(`${line}\r\n`, 'latin1'))
   }
 
   await fileHandle.close()
@@ -411,7 +411,9 @@ const flattenDict = (nestedDict: any, separator = '.'): Record<string, any> => {
       ) {
         Object.assign(acc, flatten(obj[k], pre + k))
       } else if (Array.isArray(obj[k])) {
-        acc[pre + k] = {r: obj[k][0], g: obj[k][1], b: obj[k][2]}
+        acc[`${pre + k}${separator}r`] = obj[k][0]
+        acc[`${pre + k}${separator}g`] = obj[k][1]
+        acc[`${pre + k}${separator}b`] = obj[k][2]
       } else {
         acc[pre + k] =
           typeof obj[k] === 'boolean' ? (obj[k] ? 'Y' : 'N') : obj[k]

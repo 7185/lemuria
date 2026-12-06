@@ -289,10 +289,45 @@ describe(WsGateway.name, () => {
       expect(() =>
         emit('message', JSON.stringify({type: 'unknown', data: {}}))
       ).not.toThrow()
+      expect(() =>
+        emit('message', JSON.stringify({type: 'msg', data: 123}))
+      ).not.toThrow()
+      expect(() =>
+        emit('message', JSON.stringify({type: 'msg', data: 'a'.repeat(2001)}))
+      ).not.toThrow()
+      expect(() =>
+        emit('message', JSON.stringify({type: 'avatar', data: 'not-a-number'}))
+      ).not.toThrow()
+      expect(() =>
+        emit('message', JSON.stringify({type: 'avatar', data: -1}))
+      ).not.toThrow()
       expect(() => emit('error', new Error('ECONNRESET'))).not.toThrow()
 
       expect(validUser.position).toEqual([0, 0, 0])
+      expect(validUser.avatar).toBe(0)
       expect(mockUserService.broadcast).not.toHaveBeenCalled()
+    })
+
+    it('should ignore messages arriving on a replaced socket', () => {
+      const client1 = createMockSocket()
+      const client2 = createMockSocket()
+      const requestMock = {
+        headers: {cookie: 'valid_cookie'}
+      } as IncomingMessage
+
+      gateway.handleConnection(client1.socket, requestMock)
+      gateway.handleConnection(client2.socket, requestMock)
+      mockUserService.broadcast.mockClear()
+
+      client1.emit('message', JSON.stringify({type: 'msg', data: 'stale'}))
+      expect(mockUserService.broadcast).not.toHaveBeenCalled()
+
+      client2.emit('message', JSON.stringify({type: 'msg', data: 'fresh'}))
+      expect(mockUserService.broadcast).toHaveBeenCalledWith({
+        type: 'msg',
+        user: 'dummy',
+        data: 'fresh'
+      })
     })
   })
 

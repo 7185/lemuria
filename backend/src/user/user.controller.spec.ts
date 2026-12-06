@@ -97,6 +97,23 @@ describe(UserController.name, () => {
         )
       ).toThrow(UnauthorizedException)
     })
+
+    it('should handle missing body and cap overly long logins', () => {
+      const responseMock = {cookie: vi.fn()} as unknown as NodeResponse
+
+      expect(
+        offlineController.authLogin(undefined, responseMock)
+      ).toStrictEqual({
+        name: expect.stringMatching('Anonymous[0-9a-f]{8}'),
+        id: expect.stringMatching('[0-9a-f]{8}')
+      })
+
+      const longUser = offlineController.authLogin(
+        {login: '  ' + 'a'.repeat(50) + '  '},
+        responseMock
+      )
+      expect(longUser.name).toBe('a'.repeat(32))
+    })
   })
 
   describe('authSession', () => {
@@ -115,15 +132,32 @@ describe(UserController.name, () => {
   })
 
   describe('authLogout', () => {
-    it('should return empty', () => {
+    it('should clear both access and refresh cookies and logout via refresh cookie fallback', () => {
+      const cookies: Record<string, string> = {}
       const responseMock = {
+        cookie: vi.fn((name: string, value: string) => {
+          cookies[name] = value
+        }),
         clearCookie: vi.fn()
       } as unknown as NodeResponse
 
+      offlineController.authLogin({login: 'bob', password: 'pw'}, responseMock)
+      const refreshCookie = `${config.cookie.refreshName}=${cookies[config.cookie.refreshName]}`
+
       expect(
-        offlineController.authLogout('cookie', responseMock)
+        offlineController.authLogout(refreshCookie, responseMock)
       ).toStrictEqual({})
-      expect(responseMock.clearCookie).toHaveBeenCalled()
+      expect(responseMock.clearCookie).toHaveBeenCalledWith(
+        config.cookie.accessName,
+        expect.objectContaining({path: config.cookie.accessPath})
+      )
+      expect(responseMock.clearCookie).toHaveBeenCalledWith(
+        config.cookie.refreshName,
+        expect.objectContaining({path: config.cookie.refreshPath})
+      )
+      expect(() =>
+        offlineController.authRenew(refreshCookie, responseMock)
+      ).toThrow(UnauthorizedException)
     })
   })
 

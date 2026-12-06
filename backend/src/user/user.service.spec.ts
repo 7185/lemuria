@@ -128,4 +128,21 @@ describe(UserService.name, () => {
       ).id
     ).toBeNull()
   })
+
+  it('should purge expired disconnected sessions on login', () => {
+    const staleInfo = service.login('stale')
+    const activeInfo = service.login('active')
+    const staleUser = service.getUser(staleInfo.id ?? '')
+    const activeUser = service.getUser(activeInfo.id ?? '')
+
+    staleUser.lastSeen = Date.now() - (config.cookie.refreshExpires + 10) * 1000
+    activeUser.lastSeen =
+      Date.now() - (config.cookie.refreshExpires + 10) * 1000
+    activeUser.connected = true
+
+    service.login('newcomer')
+
+    expect(service.authorizedUsers.has(staleUser)).toBe(false)
+    expect(service.authorizedUsers.has(activeUser)).toBe(true)
+  })
 })

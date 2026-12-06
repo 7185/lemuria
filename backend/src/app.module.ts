@@ -1,3 +1,4 @@
+import {createKeyv} from '@cacheable/memory'
 import {CacheModule} from '@nestjs/cache-manager'
 import {Module} from '@nestjs/common'
 import {ServeStaticModule} from '@nestjs/serve-static'
@@ -17,7 +18,12 @@ import {WsGateway} from './ws/ws.gateway.js'
     CacheModule.register({
       isGlobal: true,
       ttl: config.cache.timeout * 1000,
-      max: config.cache.threshold
+      stores: [
+        createKeyv({
+          ttl: config.cache.timeout * 1000,
+          lruSize: config.cache.threshold
+        })
+      ]
     }),
     ServeStaticModule.forRoot({
       rootPath: join(import.meta.dirname, '../../static/browser')

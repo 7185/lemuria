@@ -31,9 +31,19 @@ async def sending(user: User, ws, was_connected: bool = False):
             break
 
 
+MAX_WS_PAYLOAD = 64 * 1024
+
+
 async def receiving(user: User, ws):
     while True:
         raw = await ws.receive()
+        if user.websocket is not ws:
+            break
+        if isinstance(raw, (str, bytes)) and len(raw) > MAX_WS_PAYLOAD:
+            current_app.logger.warning(
+                'WebSocket payload too large from user %s', user.auth_id
+            )
+            continue
         try:
             data = json.loads(raw)
         except (ValueError, TypeError):
@@ -49,7 +59,11 @@ async def process_msg(user: User, payload) -> None:
         return
     msg_type = payload.get('type')
     if msg_type == 'msg':
-        await broadcast({'type': 'msg', 'user': user.auth_id, 'data': payload.get('data')})
+        data = payload.get('data')
+        if not isinstance(data, str) or len(data) == 0 or len(data) > 2000:
+            current_app.logger.warning('Invalid msg payload from user %s', user.auth_id)
+            return
+        await broadcast({'type': 'msg', 'user': user.auth_id, 'data': data})
     elif msg_type == 'pos':
         data = payload.get('data')
         if not isinstance(data, dict):
@@ -72,13 +86,22 @@ async def process_msg(user: User, payload) -> None:
         user.orientation[1] = ori['y']
         user.orientation[2] = ori['z']
         state = data.get('state')
-        if isinstance(state, str):
+        if isinstance(state, str) and len(state) <= 64:
             user.state = state
         gesture = data.get('gesture')
-        if gesture is None or isinstance(gesture, str):
+        if gesture is None or (isinstance(gesture, str) and len(gesture) <= 64):
             user.gesture = gesture
     elif msg_type == 'avatar':
-        user.avatar = payload.get('data')
+        avatar = payload.get('data')
+        if (
+            not isinstance(avatar, int)
+            or isinstance(avatar, bool)
+            or avatar < 0
+            or avatar > 1000
+        ):
+            current_app.logger.warning('Invalid avatar payload from user %s', user.auth_id)
+            return
+        user.avatar = avatar
         await broadcast({'type': 'avatar', 'user': user.auth_id, 'data': user.avatar})
     else:
         current_app.logger.warning('Unknown message type: %s', msg_type)

@@ -1,7 +1,9 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Headers,
+  NotFoundException,
   Param,
   Query,
   UnauthorizedException
@@ -35,8 +37,12 @@ export class WorldController {
     if (!user.id) {
       throw new UnauthorizedException()
     }
-    const world = await this.worldService.getWorld(parseInt(id))
-    user.world = parseInt(id)
+    const worldId = this.parseWorldId(id)
+    const world = await this.worldService.getWorld(worldId)
+    if (world.id == null) {
+      throw new NotFoundException('World not found')
+    }
+    user.world = worldId
     this.userService.broadcastUserlist()
     return Object.fromEntries(
       Object.entries(world).filter((a) => a[1] !== undefined)
@@ -54,6 +60,7 @@ export class WorldController {
       max_z?: string
     }
   ) {
+    const worldId = this.parseWorldId(id)
     const min_x =
       query.min_x != null && /^-?[0-9]+$/.test(query.min_x)
         ? parseInt(query.min_x)
@@ -73,7 +80,7 @@ export class WorldController {
 
     const entries = (
       (await this.worldService.getProps(
-        parseInt(id),
+        worldId,
         min_x,
         max_x,
         min_z,
@@ -93,6 +100,7 @@ export class WorldController {
       page_z?: string
     }
   ) {
+    const worldId = this.parseWorldId(id)
     const pageX =
       query.page_x != null && /^-?[0-9]+$/.test(query.page_x)
         ? parseInt(query.page_x)
@@ -102,6 +110,13 @@ export class WorldController {
         ? parseInt(query.page_z)
         : 0
 
-    return await this.worldService.getTerrainPage(parseInt(id), pageX, pageZ)
+    return await this.worldService.getTerrainPage(worldId, pageX, pageZ)
+  }
+
+  private parseWorldId(id: string): number {
+    if (!/^[0-9]+$/.test(id)) {
+      throw new BadRequestException('Invalid world id')
+    }
+    return parseInt(id, 10)
   }
 }

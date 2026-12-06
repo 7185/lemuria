@@ -33,7 +33,7 @@ const rawDataToString = (payload: RawData | string): string => {
   return Buffer.from(payload).toString('utf8')
 }
 
-@WebSocketGateway({path: '/api/v1/ws'})
+@WebSocketGateway({path: '/api/v1/ws', maxPayload: 64 * 1024})
 export class WsGateway
   implements OnGatewayConnection, OnGatewayDisconnect, OnModuleDestroy
 {
@@ -55,6 +55,9 @@ export class WsGateway
       return
     }
     client.on('message', (payload: RawData) => {
+      if (user.websocket !== client) {
+        return
+      }
       this.handleMessage(user, payload)
     })
 
@@ -104,6 +107,7 @@ export class WsGateway
         user.positionTimer = undefined
         user.heartbeat = undefined
         user.connected = false
+        user.lastSeen = Date.now()
         this.userSvc.broadcast({
           type: 'part',
           data: user.id
@@ -138,6 +142,14 @@ export class WsGateway
 
     switch (message.type) {
       case 'msg':
+        if (
+          typeof message.data !== 'string' ||
+          message.data.length === 0 ||
+          message.data.length > 2000
+        ) {
+          this.logger.warn(`Invalid msg payload from user ${user.id}`)
+          return
+        }
         this.userSvc.broadcast({
           type: 'msg',
           user: user.id,
@@ -160,18 +172,31 @@ export class WsGateway
         }
         user.position = [pos.x, pos.y, pos.z]
         user.orientation = [ori.x, ori.y, ori.z]
-        if (typeof message.data.state === 'string') {
+        if (
+          typeof message.data.state === 'string' &&
+          message.data.state.length <= 64
+        ) {
           user.state = message.data.state
         }
         if (
           message.data.gesture === null ||
-          typeof message.data.gesture === 'string'
+          (typeof message.data.gesture === 'string' &&
+            message.data.gesture.length <= 64)
         ) {
           user.gesture = message.data.gesture
         }
         break
       }
       case 'avatar':
+        if (
+          typeof message.data !== 'number' ||
+          !Number.isInteger(message.data) ||
+          message.data < 0 ||
+          message.data > 1000
+        ) {
+          this.logger.warn(`Invalid avatar payload from user ${user.id}`)
+          return
+        }
         user.avatar = message.data
         this.userSvc.broadcast({
           type: 'avatar',

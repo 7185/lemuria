@@ -34,10 +34,12 @@ export class UserController {
   @Post('/')
   @HttpCode(HttpStatus.OK)
   authLogin(
-    @Body() params: {login: string; password: string},
+    @Body() params: {login?: string; password?: string} | undefined,
     @Res({passthrough: true}) res: NodeResponse
   ) {
-    const user = this.userService.login(params.login)
+    const login =
+      typeof params?.login === 'string' ? params.login.trim().slice(0, 32) : ''
+    const user = this.userService.login(login)
     const accessToken = this.jwtService.sign(
       {id: user.id, type: 'access'},
       {expiresIn: config.cookie.accessExpires}
@@ -67,12 +69,21 @@ export class UserController {
     @Headers('cookie') cookie: string,
     @Res({passthrough: true}) res: NodeResponse
   ) {
-    const user = this.userService.getUserFromAccessCookie(cookie)
+    let user = this.userService.getUserFromAccessCookie(cookie)
+    if (user.id == null) {
+      user = this.userService.getUserFromRefreshCookie(cookie)
+    }
     res.clearCookie(config.cookie.accessName, {
       httpOnly: true,
       secure: config.cookie.secure,
       sameSite: config.cookie.sameSite,
       path: config.cookie.accessPath
+    })
+    res.clearCookie(config.cookie.refreshName, {
+      httpOnly: true,
+      secure: config.cookie.secure,
+      sameSite: config.cookie.sameSite,
+      path: config.cookie.refreshPath
     })
     return this.userService.logout(user.id)
   }

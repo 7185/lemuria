@@ -18,6 +18,7 @@ export class UserService {
   constructor(private readonly jwtService: JwtService) {}
 
   login(username: string) {
+    this.purgeExpiredSessions()
     const userId = randomUUID().substring(0, 8)
     const user = new User({
       id: userId,
@@ -130,6 +131,15 @@ export class UserService {
     }
   }
 
+  private purgeExpiredSessions() {
+    const cutoff = Date.now() - config.cookie.refreshExpires * 1000
+    for (const user of this.authorizedUsers) {
+      if (!user.connected && user.lastSeen < cutoff) {
+        this.authorizedUsers.delete(user)
+      }
+    }
+  }
+
   private getUserFromCookie(
     cookie: string,
     regex: RegExp,
@@ -142,7 +152,11 @@ export class UserService {
         if (payload['type'] !== expectedType) {
           return new User()
         }
-        return this.getUser(payload['id'])
+        const user = this.getUser(payload['id'])
+        if (user.id != null) {
+          user.lastSeen = Date.now()
+        }
+        return user
       } catch (_) {
         return new User()
       }

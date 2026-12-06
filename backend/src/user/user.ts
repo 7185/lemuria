@@ -14,6 +14,7 @@ export class User {
   gesture: string | null
   positionTimer?: Subscription
   heartbeat?: Subscription
+  lastSeen: number
 
   constructor(params: User | object = {}) {
     this.id = null
@@ -26,6 +27,7 @@ export class User {
     this.world = 0
     this.websocket = null
     this.connected = false
+    this.lastSeen = Date.now()
     Object.assign(this, params)
   }
 
