@@ -422,4 +422,91 @@ describe('RWXLoader', () => {
     expect(mask.minFilter).toBe(LinearMipmapLinearFilter)
     expect(mask.magFilter).toBe(LinearFilter)
   })
+
+  it('tracks async textures and preserves lightsampling on Block primitives', async () => {
+    const mgr = new RWXMaterialManager('/textures')
+    const tex = new Texture()
+    let resolveTex!: (t: Texture) => void
+    mgr.textureMap.set(
+      'tex_/textures/brick.jpg_1000_true',
+      new Promise<Texture>((resolve) => {
+        resolveTex = resolve
+      })
+    )
+
+    const rwx = `
+      ClumpBegin
+        LightSampling Vertex
+        Texture brick
+        Block 1 1 1
+        Vertex 0 0 0
+        Vertex 1 0 0
+        Vertex 0 1 0
+        Triangle 1 2 3
+      ClumpEnd
+    `
+    const loader = new RWXLoader()
+      .setRWXMaterialManager(mgr)
+      .setEnableTextures(true)
+      .setWaitFullLoad(true)
+
+    let loaded: Group | Mesh | null = null
+    const done = new Promise<void>((resolve) => {
+      loader.parse('block.rwx', rwx, '/textures', (obj) => {
+        loaded = obj
+        resolve()
+      })
+    })
+
+    // onLoad must wait for the primitive's texture promise
+    await Promise.resolve()
+    expect(loaded).toBeNull()
+
+    resolveTex(tex)
+    await done
+
+    const clump = (loaded! as Group).getObjectByName(firstClumpName)!
+    const blockMesh = clump.children[0] as Mesh
+    const triMesh = clump.children[1] as Mesh
+    const blockMat = (blockMesh.material as MeshPhongMaterial[])[0]
+    const triMat = (triMesh.material as MeshPhongMaterial[])[0]
+
+    expect(blockMat.flatShading).toBe(true)
+    expect(blockMat.map).toBe(tex)
+    expect(triMat.flatShading).toBe(false)
+    expect(triMat.map).toBe(tex)
+  })
+
+  it('renders wireframe Block primitives as LineSegments', () => {
+    const rwx = `
+      ClumpBegin
+        GeometrySampling Wireframe
+        Block 1 2 3
+      ClumpEnd
+    `
+    const loader = new RWXLoader().setEnableTextures(false)
+    const root = parseSync(loader, rwx) as Group
+    const clump = root.getObjectByName(firstClumpName)!
+    expect(clump.children).toHaveLength(1)
+    expect(clump.children[0]).toBeInstanceOf(LineSegments)
+  })
+
+  it('falls back to ratio 1 on signs with degenerate UVs', () => {
+    const rwx = `
+      ClumpBegin
+        Vertex 0 0 0
+        Vertex 2 0 0
+        Vertex 2 1 0
+        Vertex 0 1 0
+        Quad 1 2 3 4 Tag ${signTag}
+      ClumpEnd
+    `
+    const loader = new RWXLoader().setEnableTextures(false)
+    const root = parseSync(loader, rwx) as Group
+    const mesh = root.getObjectByName(firstClumpName)!.children[0] as Mesh
+    const mats = mesh.material as MeshPhongMaterial[]
+    const tagged = mesh.userData.taggedMaterials as Record<string, number[]>
+    const signMat = mats[tagged[String(signTag)][0]]
+    expect(signMat.userData.ratio).toBe(1)
+  })
 })

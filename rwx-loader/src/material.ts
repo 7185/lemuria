@@ -692,7 +692,11 @@ export class RWXMaterialTracker {
   }
 
   getCurrentMaterial(): ThreeMaterialPack {
-    return this.currentMaterialList[this.getCurrentMaterialID()]
+    const signature = this.currentRWXMaterial.getMatSignature()
+    if (!this.manager.hasThreeMaterialPack(signature)) {
+      this.manager.addRWXMaterial(this.currentRWXMaterial, signature)
+    }
+    return this.manager.getThreeMaterialPack(signature)!
   }
 
   clearCurrentMaterialList(currentMat: RWXMaterial = new RWXMaterial()): void {

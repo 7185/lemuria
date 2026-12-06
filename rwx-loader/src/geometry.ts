@@ -7,11 +7,10 @@ import {
   LineSegments,
   Matrix4,
   Mesh,
-  MeshPhongMaterial,
   Vector2,
   Vector3
 } from 'three'
-import type {ParseContext, RWXThreeMaterial, WireframeBucket} from './types.ts'
+import type {ParseContext, WireframeBucket} from './types.ts'
 import {GeometrySampling, LightSampling, MaterialMode} from './constants.ts'
 import {triangulateFaces} from './triangulation.ts'
 
@@ -322,8 +321,7 @@ function addPrimitiveMesh(
   ctx: ParseContext,
   positions: number[],
   uvs: number[],
-  indices: number[],
-  material?: RWXThreeMaterial
+  indices: number[]
 ): void {
   const bufferGeometry = new BufferGeometry()
   bufferGeometry.setAttribute(
@@ -337,9 +335,8 @@ function addPrimitiveMesh(
   bufferGeometry.setIndex(indices)
 
   if (
-    material === undefined &&
     ctx.materialTracker.currentRWXMaterial.geometrysampling ===
-      GeometrySampling.WIREFRAME
+    GeometrySampling.WIREFRAME
   ) {
     const edges = new EdgesGeometry(bufferGeometry)
     bufferGeometry.dispose()
@@ -352,9 +349,10 @@ function addPrimitiveMesh(
   bufferGeometry.addGroup(0, indices.length, 0)
   bufferGeometry.computeVertexNormals()
 
-  const mesh = new Mesh(bufferGeometry, [
-    material ?? ctx.materialTracker.getCurrentMaterial().threeMat
-  ])
+  const matRes = ctx.materialTracker.getCurrentMaterial()
+  ctx.loadingPromises.push(...matRes.loadingPromises)
+
+  const mesh = new Mesh(bufferGeometry, [matRes.threeMat])
   mesh.userData.taggedMaterials = {}
   mesh.applyMatrix4(ctx.currentTransform)
   ctx.currentGroup.add(mesh)
@@ -430,11 +428,9 @@ export function addBlock(
   h: number,
   d: number
 ): void {
-  let material = ctx.materialTracker.getCurrentMaterial().threeMat
-  if (material instanceof MeshPhongMaterial && !material.flatShading) {
-    material = material.clone()
-    material.flatShading = true
-  }
+  const previousLightSampling =
+    ctx.materialTracker.currentRWXMaterial.lightsampling
+  ctx.materialTracker.currentRWXMaterial.lightsampling = LightSampling.FACET
 
   const hw = w / 2
   const hh = h / 2
@@ -471,9 +467,10 @@ export function addBlock(
     [
       0, 3, 1, 1, 3, 2, 0, 4, 3, 3, 4, 7, 3, 6, 2, 3, 7, 6, 6, 7, 5, 5, 7, 4, 1,
       5, 0, 0, 5, 4, 2, 5, 1, 6, 5, 2
-    ],
-    material
+    ]
   )
+
+  ctx.materialTracker.currentRWXMaterial.lightsampling = previousLightSampling
 }
 
 export function addCone(
@@ -706,7 +703,8 @@ export function setMaterialRatio(
     height = rightV.distanceTo(hyp0IsWidth ? hyp1 : hyp0)
   }
 
-  const ratio = width / (maxU - minU) / (height / (maxV - minV))
+  const rawRatio = width / (maxU - minU) / (height / (maxV - minV))
+  const ratio = Number.isFinite(rawRatio) && rawRatio > 0 ? rawRatio : 1
   if (isQuad) {
     ctx.quadRatioHint ??= ratio
     ctx.materialTracker.currentRWXMaterial.ratio = ctx.quadRatioHint
