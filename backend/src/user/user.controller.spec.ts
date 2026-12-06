@@ -56,6 +56,47 @@ describe(UserController.name, () => {
         id: expect.stringMatching('[0-9a-f]{8}')
       })
     })
+
+    it('should issue distinct access and refresh tokens that are not interchangeable', () => {
+      const cookies: Record<string, string> = {}
+      const responseMock = {
+        cookie: vi.fn((name: string, value: string) => {
+          cookies[name] = value
+        })
+      } as unknown as NodeResponse
+
+      const user = offlineController.authLogin(
+        {login: 'alice', password: 'secret'},
+        responseMock
+      )
+
+      const accessToken = cookies[config.cookie.accessName]
+      const refreshToken = cookies[config.cookie.refreshName]
+
+      expect(
+        offlineController.authSession(
+          `${config.cookie.accessName}=${accessToken}`
+        )
+      ).toStrictEqual({id: user.id, name: 'alice'})
+      expect(() =>
+        offlineController.authSession(
+          `${config.cookie.accessName}=${refreshToken}`
+        )
+      ).toThrow(UnauthorizedException)
+
+      expect(
+        offlineController.authRenew(
+          `${config.cookie.refreshName}=${refreshToken}`,
+          responseMock
+        )
+      ).toStrictEqual({id: user.id, name: 'alice'})
+      expect(() =>
+        offlineController.authRenew(
+          `${config.cookie.refreshName}=${accessToken}`,
+          responseMock
+        )
+      ).toThrow(UnauthorizedException)
+    })
   })
 
   describe('authSession', () => {

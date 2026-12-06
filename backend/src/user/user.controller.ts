@@ -39,7 +39,7 @@ export class UserController {
   ) {
     const user = this.userService.login(params.login)
     const accessToken = this.jwtService.sign(
-      {id: user.id},
+      {id: user.id, type: 'access'},
       {expiresIn: config.cookie.accessExpires}
     )
     res.cookie(config.cookie.accessName, accessToken, {
@@ -49,7 +49,7 @@ export class UserController {
       path: config.cookie.accessPath
     })
     const refreshToken = this.jwtService.sign(
-      {id: user.id},
+      {id: user.id, type: 'refresh'},
       {expiresIn: config.cookie.refreshExpires}
     )
     res.cookie(config.cookie.refreshName, refreshToken, {
@@ -88,7 +88,7 @@ export class UserController {
       throw new UnauthorizedException()
     }
     const newToken = this.jwtService.sign(
-      {id: user.id},
+      {id: user.id, type: 'access'},
       {expiresIn: config.cookie.accessExpires}
     )
     res.cookie(config.cookie.accessName, newToken, {

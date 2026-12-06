@@ -1,6 +1,5 @@
 import {CacheModule} from '@nestjs/cache-manager'
 import {Module} from '@nestjs/common'
-import {JwtService} from '@nestjs/jwt'
 import {ServeStaticModule} from '@nestjs/serve-static'
 import {LoggerModule} from 'nestjs-pino'
 import {join} from 'node:path'
@@ -64,6 +63,6 @@ import {WsGateway} from './ws/ws.gateway.js'
     HealthModule
   ],
   controllers: [AppController],
-  providers: [AppService, JwtService, WsGateway]
+  providers: [AppService, WsGateway]
 })
 export class AppModule {}

@@ -1,18 +1,22 @@
-import {JwtService} from '@nestjs/jwt'
+import {JwtModule, JwtService} from '@nestjs/jwt'
 import {Test, TestingModule} from '@nestjs/testing'
 import {Subscription} from 'rxjs'
 import {WebSocket} from 'ws'
+import {config} from '../app.config.js'
 import {UserService} from './user.service.js'
 
 describe(UserService.name, () => {
   let service: UserService
+  let jwtService: JwtService
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [UserService, JwtService]
+      imports: [JwtModule.register({secret: config.secret})],
+      providers: [UserService]
     }).compile()
 
     service = module.get<UserService>(UserService)
+    jwtService = module.get<JwtService>(JwtService)
   })
 
   it('should be defined', () => {
@@ -89,5 +93,39 @@ describe(UserService.name, () => {
       expect.any(Function)
     )
     expect(closedSocket.send).not.toHaveBeenCalled()
+  })
+
+  it('should enforce JWT token type for access and refresh cookies', () => {
+    const alice = service.login('alice')
+    const accessToken = jwtService.sign({id: alice.id, type: 'access'})
+    const refreshToken = jwtService.sign({id: alice.id, type: 'refresh'})
+    const untypedToken = jwtService.sign({id: alice.id})
+
+    expect(
+      service.getUserFromAccessCookie(
+        `${config.cookie.accessName}=${accessToken}`
+      ).id
+    ).toBe(alice.id)
+    expect(
+      service.getUserFromAccessCookie(
+        `${config.cookie.accessName}=${refreshToken}`
+      ).id
+    ).toBeNull()
+    expect(
+      service.getUserFromAccessCookie(
+        `${config.cookie.accessName}=${untypedToken}`
+      ).id
+    ).toBeNull()
+
+    expect(
+      service.getUserFromRefreshCookie(
+        `${config.cookie.refreshName}=${refreshToken}`
+      ).id
+    ).toBe(alice.id)
+    expect(
+      service.getUserFromRefreshCookie(
+        `${config.cookie.refreshName}=${accessToken}`
+      ).id
+    ).toBeNull()
   })
 })

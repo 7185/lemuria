@@ -60,11 +60,11 @@ export class UserService {
   }
 
   getUserFromAccessCookie(cookie: string) {
-    return this.getUserFromCookie(cookie, this.cookieAccessRegex)
+    return this.getUserFromCookie(cookie, this.cookieAccessRegex, 'access')
   }
 
   getUserFromRefreshCookie(cookie: string) {
-    return this.getUserFromCookie(cookie, this.cookieRefreshRegex)
+    return this.getUserFromCookie(cookie, this.cookieRefreshRegex, 'refresh')
   }
 
   broadcast(message: Message) {
@@ -130,12 +130,19 @@ export class UserService {
     }
   }
 
-  private getUserFromCookie(cookie: string, regex: RegExp) {
+  private getUserFromCookie(
+    cookie: string,
+    regex: RegExp,
+    expectedType: 'access' | 'refresh'
+  ) {
     const authCookie = regex?.exec(cookie)
     if (authCookie) {
       try {
-        const userId = this.jwtService.verify(authCookie[1])['id']
-        return this.getUser(userId)
+        const payload = this.jwtService.verify(authCookie[1])
+        if (payload['type'] !== expectedType) {
+          return new User()
+        }
+        return this.getUser(payload['id'])
       } catch (_) {
         return new User()
       }

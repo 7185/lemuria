@@ -947,10 +947,19 @@ export class PropActionService {
   }
 
   private openUrl(url: string) {
+    let parsed: URL
+    try {
+      parsed = new URL(url)
+    } catch {
+      return
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return
+    }
     Object.assign(document.createElement('a'), {
       target: '_blank',
       rel: 'noopener noreferrer',
-      href: url
+      href: parsed.toString()
     }).click()
   }
 
