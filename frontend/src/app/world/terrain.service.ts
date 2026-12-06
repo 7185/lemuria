@@ -29,6 +29,7 @@ import {InputSystemService} from '../engine/inputsystem.service'
 import {SettingsService} from '../settings/settings.service'
 import {TERRAIN_HOLE_FLAG, TERRAIN_PAGE_SIZE} from '../utils/constants'
 import {rgbToHex} from '../utils/utils'
+import {LightingService} from './lighting.service'
 import {PropService} from './prop.service'
 
 export interface WaterData {
@@ -62,6 +63,7 @@ export class TerrainService {
   private readonly buildSvc = inject(BuildService)
   private readonly engineSvc = inject(EngineService)
   private readonly inputSysSvc = inject(InputSystemService)
+  private readonly lightingSvc = inject(LightingService)
   private readonly propSvc = inject(PropService)
   private readonly settings = inject(SettingsService)
   private copiedCell: CopiedCell | null = null
@@ -114,6 +116,7 @@ export class TerrainService {
       this.water = null
     }
     if (!water?.enabled) {
+      this.lightingSvc.waterFog.update((f) => ({...f, enabled: false}))
       return
     }
 
@@ -173,7 +176,11 @@ export class TerrainService {
 
     this.loadWaterTexture(this.waterBottomMaterials[0], water.texture_bottom)
     this.loadWaterTexture(this.waterTopMaterials[0], water.texture_top)
-    this.engineSvc.updateFog()
+    this.lightingSvc.waterFog.update((f) => ({
+      ...f,
+      color,
+      far: water.under_view ?? 120
+    }))
   }
 
   setTerrainOffset(offset: number) {

@@ -13,16 +13,12 @@ import {
   LineSegments,
   Mesh,
   Quaternion,
+  Scene,
   Vector3
 } from 'three'
 import type {PropCtl} from '../world/prop.service'
-import {
-  TERRAIN_HOLE_FLAG,
-  TERRAIN_PAGE_SIZE,
-  X_AXIS,
-  Y_AXIS,
-  Z_AXIS
-} from '../utils/constants'
+import {COLORS, TERRAIN_HOLE_FLAG, TERRAIN_PAGE_SIZE} from '../utils/constants'
+import {X_AXIS, Y_AXIS, Z_AXIS} from '../utils/three'
 import {modelName} from '../utils/utils'
 import {PropActionService} from '../world/prop-action.service'
 import {PropService} from '../world/prop.service'
@@ -40,6 +36,7 @@ export interface SelectedCell {
 
 @Service()
 export class BuildService {
+  readonly scene = new Scene()
   selectedCell = signal<SelectedCell>({})
   selectedProps = signal<Group[]>([])
   selectedProp = computed<Group | null>(() =>
@@ -52,13 +49,12 @@ export class BuildService {
   propsMoved = new Subject<Group[]>()
   propChanged = new Subject<{oldProp?: Group; newProp: Group}>()
   private axesHelper: AxesHelper | null = null
-  private cellBuildNode: Group | null = null
   private cellSelection: Group | null = null
   private propSelection: Group | null = null
   private propSelectionBoxes = new Map<Group, LineSegments>()
   private groupPivot = new Vector3()
   private readonly boxMaterial = new LineBasicMaterial({
-    color: 0xffff00,
+    color: COLORS.yellow,
     depthTest: false
   })
   private readonly tmpVec = new Vector3()
@@ -88,7 +84,7 @@ export class BuildService {
     prop.userData.onUpdate = () => Function.prototype
   }
 
-  selectProp(prop: Group, buildNode: Group, multi = false) {
+  selectProp(prop: Group, multi = false) {
     this.deselectCell()
     if (multi && this.selectedProps().includes(prop)) {
       this.deselectProp(prop)
@@ -102,7 +98,7 @@ export class BuildService {
       this.axesHelper = new AxesHelper(5)
       ;(this.axesHelper.material as Material).depthTest = false
       this.propSelection.add(this.axesHelper)
-      buildNode.add(this.propSelection)
+      this.scene.add(this.propSelection)
     }
     this.addPropSelectionBox(prop)
     this.selectedProps.set([...this.selectedProps(), prop])
@@ -250,7 +246,7 @@ export class BuildService {
     this.axesHelper.updateMatrix()
   }
 
-  selectCell(terrainPage: Object3D, faceIndex: number, buildNode: Group) {
+  selectCell(terrainPage: Object3D, faceIndex: number) {
     /**
      * Face indices for a 2x2 page:
      * +--+--+
@@ -278,24 +274,13 @@ export class BuildService {
     const stride = TERRAIN_PAGE_SIZE + 1
     const cellX = seVertex % stride
     const cellZ = Math.floor(seVertex / stride)
-    this.selectCellAt(mesh, cellX, cellZ, buildNode)
+    this.selectCellAt(mesh, cellX, cellZ)
   }
 
-  selectCellAt(
-    terrainPage: Mesh,
-    cellX: number,
-    cellZ: number,
-    buildNode?: Group
-  ) {
+  selectCellAt(terrainPage: Mesh, cellX: number, cellZ: number) {
     this.deselectProp()
     if (this.cellSelection != null) {
       this.clearCellSelection()
-    }
-    if (buildNode != null) {
-      this.cellBuildNode = buildNode
-    }
-    if (this.cellBuildNode == null) {
-      return
     }
 
     this.cellSelection = new Group()
@@ -314,7 +299,7 @@ export class BuildService {
         new Vector3(0.5, 0, -0.5).add(cellSE),
         new Vector3(-0.5, 0, -0.5).add(cellSE)
       ]),
-      new LineBasicMaterial({color: 0xffff00, depthTest: false})
+      new LineBasicMaterial({color: COLORS.yellow, depthTest: false})
     )
 
     const cell = new Line(
@@ -325,10 +310,10 @@ export class BuildService {
         cellSW,
         cellSE
       ]),
-      new LineBasicMaterial({color: 0xff0000, depthTest: false})
+      new LineBasicMaterial({color: COLORS.red, depthTest: false})
     )
     this.cellSelection.add(cell, square)
-    this.cellBuildNode.add(this.cellSelection)
+    this.scene.add(this.cellSelection)
 
     const stride = TERRAIN_PAGE_SIZE + 1
     const position = terrainPage.geometry.getAttribute(
@@ -392,7 +377,6 @@ export class BuildService {
       return
     }
     this.clearCellSelection()
-    this.cellBuildNode = null
     this.selectedCell.set({})
   }
 

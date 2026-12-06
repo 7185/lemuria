@@ -1,26 +1,17 @@
 import type {ElementRef} from '@angular/core'
-import type {
-  DirectionalLight,
-  LOD,
-  MeshBasicMaterial,
-  Sprite,
-  Vector3Like
-} from 'three'
-import {inject, Service, signal} from '@angular/core'
+import type {LOD, Sprite, Vector3Like} from 'three'
+import {effect, inject, Service, signal} from '@angular/core'
 import {toObservable} from '@angular/core/rxjs-interop'
 import {fromEvent, Subscription, timer} from 'rxjs'
 import {
   Box3,
   BufferGeometry,
   Cache,
-  Color,
   Euler,
-  Fog,
   Group,
   Mesh,
   Object3D,
   PerspectiveCamera,
-  PointLight,
   Raycaster,
   Scene,
   Spherical,
@@ -35,30 +26,27 @@ import {
   computeBoundsTree,
   disposeBoundsTree
 } from 'three-mesh-bvh'
-import {
-  CSS2DObject,
-  CSS2DRenderer
-} from 'three/examples/jsm/renderers/CSS2DRenderer.js'
-import type {AvatarAnimationPlayer} from '../animation'
 import type {PropCtl} from '../world/prop.service'
 import type {PressedKey} from './inputsystem.service'
 import {environment} from '../../environments/environment'
-import {PropAnimationService} from '../animation'
-import {UserService} from '../user'
-import {DEG, ZERO_VEC} from '../utils/constants'
+import {PropAnimationService} from '../animation/prop-animation.service'
+import {DEG} from '../utils/constants'
 import {
   disposeGroupGeometries,
   disposeGroupMaterials,
   getMeshes,
-  radNormalized,
-  shortestAngle
-} from '../utils/utils'
+  ZERO_VEC
+} from '../utils/three'
+import {radNormalized} from '../utils/utils'
+import {LightingService} from '../world/lighting.service'
 import {PropActionService} from '../world/prop-action.service'
 import {PropService} from '../world/prop.service'
+import {SkyService} from '../world/sky.service'
 import {AudioService} from './audio.service'
 import {BuildService} from './build.service'
 import {InputSystemService} from './inputsystem.service'
 import {Player} from './player'
+import {RemoteUsers} from './remote-users'
 
 // Faster raycasting using BVH
 BufferGeometry.prototype.computeBoundsTree = computeBoundsTree
@@ -89,40 +77,29 @@ const nearestChunkPattern = [
   {x: 1, z: 1}
 ]
 
-const lightFxMap: Record<string, (now: number, rnd: number) => number> = {
-  fire: (_, rnd) => rnd * 0.4 + 0.8,
-  pulse: (now) => Math.sin(((now / 1000) % 1) * Math.PI),
-  flash: (_, rnd) => +(rnd <= 0.02),
-  flicker: (_, rnd) => +(rnd > 0.02)
-}
-
 @Service()
 export class EngineService {
   compassSignal = signal({pos: {x: 0, y: 0, z: 0}, theta: 0})
   fps = signal(0)
   maxFps = signal(60)
-  maxLights = signal(6)
   texturesAnimation = signal(0)
   playerPosition = signal({x: 0, y: 0, z: 0})
-  worldFog = {color: 0x00007f, near: 0, far: 120, enabled: false}
 
-  private readonly userSvc = inject(UserService)
   private readonly inputSysSvc = inject(InputSystemService)
   private readonly audioSvc = inject(AudioService)
   private readonly propSvc = inject(PropService)
   private readonly buildSvc = inject(BuildService)
   private readonly propAnimSvc = inject(PropAnimationService)
   private readonly propActionSvc = inject(PropActionService)
+  private readonly skySvc = inject(SkyService)
+  private readonly lightingSvc = inject(LightingService)
 
   private terrain: Group
   private water: Group
   private chunkLODMap = new Map<string, LOD>()
   private compass = new Spherical()
   private canvas: HTMLCanvasElement
-  private labelZone: HTMLDivElement
   private renderer: WebGLRenderer
-  private labelRenderer: CSS2DRenderer
-  private labelMap = new Map<string, CSS2DObject>()
   private timer: Timer
   private camera: PerspectiveCamera
   private thirdCamera: PerspectiveCamera
@@ -131,15 +108,9 @@ export class EngineService {
   private cameras: PerspectiveCamera[]
   private lodCamera: PerspectiveCamera
   private scene: Scene
-  private buildScene: Scene
-  private labelScene: Scene
-  private dirLight: DirectionalLight
-  private fog = new Fog(0)
-  private skybox: Group
-  private skyNode: Group
-  private cloudsNode: Group
   private hoveredObject: Group
   private player = new Player()
+  private remoteUsers = new RemoteUsers()
 
   private frameId: number = null
   private subscriptions = new Subscription()
@@ -153,10 +124,8 @@ export class EngineService {
   private cameraDirection = new Vector3()
   private cameraPosition = new Vector3()
 
-  private usersNode = new Group()
   private worldNode = new Group()
   private objectsNode = new Group()
-  private buildNode = new Group()
   private sprites = new Set<Group>()
   private coronaObjects = new Set<Group>()
   private animatedObjects = new Set<Group>()
@@ -164,7 +133,6 @@ export class EngineService {
   private sonicObjects = new Set<Group>()
   private bumpObjects = new Set<Group>()
   private bumpedObjects = new Set<Group>()
-  private pointLights: PointLight[] = []
 
   private mouseIdle = 0
   private pointerDirty = true
@@ -200,7 +168,6 @@ export class EngineService {
   private tmpRotCache = new Vector3()
   private tmpPositionTuple: [Vector3, Vector3] = [ZERO_VEC, ZERO_VEC]
   private tmpObjPos = new Vector3()
-  private tmpPrevUserPos = new Vector3()
   private tmpSpritePos = new Vector3()
   private tmpCamToSprite = new Vector3()
   private tmpPlayerBumpBox = new Box3()
@@ -209,10 +176,10 @@ export class EngineService {
   constructor() {
     this.raycaster.firstHitOnly = true
     this.raycaster.params.Line.threshold = 0.05
-    toObservable(this.maxLights).subscribe((lights) =>
-      this.refreshLights(lights)
-    )
-    toObservable(this.player.inWater).subscribe(() => this.updateFog())
+    effect(() => {
+      const enabled = this.player.inWater()
+      this.lightingSvc.waterFog.update((f) => ({...f, enabled}))
+    })
     toObservable(this.buildSvc.buildMode).subscribe((enabled) =>
       this.setBuildMode(enabled)
     )
@@ -245,7 +212,6 @@ export class EngineService {
     labelDesc: ElementRef<HTMLDivElement>
   ): void {
     this.canvas = canvas.nativeElement
-    this.labelZone = labelZone.nativeElement
     this.labelDesc = labelDesc.nativeElement
     this.labelDesc.innerHTML = ''
 
@@ -265,12 +231,9 @@ export class EngineService {
     if (!environment.debug) {
       this.renderer.debug.checkShaderErrors = false
     }
-    this.labelRenderer = new CSS2DRenderer({element: this.labelZone})
-    this.labelRenderer.setSize(globalThis.innerWidth, globalThis.innerHeight)
+    this.remoteUsers.initLabels(labelZone.nativeElement)
 
     this.scene = new Scene()
-    this.buildScene = new Scene()
-    this.labelScene = new Scene()
 
     this.worldNode.add(this.player.entity)
 
@@ -314,20 +277,11 @@ export class EngineService {
     this.cameras = [this.camera, this.thirdCamera, this.thirdFrontCamera]
     this.activeCamera = this.camera
 
-    this.skybox = new Group()
-    this.skybox.scale.set(500, 500, 500)
-    this.skybox.name = 'skybox'
-    this.skyNode = new Group()
-    this.cloudsNode = new Group()
-    this.skybox.add(this.skyNode, this.cloudsNode)
-    this.worldNode.add(this.skybox)
+    this.worldNode.add(this.skySvc.group, this.lightingSvc.group)
 
-    this.refreshLights(this.maxLights())
+    this.scene.fog = this.lightingSvc.fog
 
-    this.scene.fog = this.fog
-
-    this.scene.add(this.worldNode, this.usersNode, this.objectsNode)
-    this.buildScene.add(this.buildNode)
+    this.scene.add(this.worldNode, this.remoteUsers.node, this.objectsNode)
   }
 
   clearObjects() {
@@ -346,7 +300,7 @@ export class EngineService {
     this.animatedObjects.clear()
     // Turn off the lights
     this.litObjects.clear()
-    this.updatePointLights()
+    this.lightingSvc.updatePointLights(this.player.position, this.litObjects)
     this.sonicObjects.clear()
     this.updateSound()
   }
@@ -437,21 +391,6 @@ export class EngineService {
     return this.chunkTile
   }
 
-  updateFog() {
-    if (this.player.inWater()) {
-      this.fog.color = new Color(this.water?.userData?.color ?? 0x00ffff)
-      this.fog.near = 0
-      this.fog.far = this.water?.userData?.under_view ?? 120
-    } else if (this.worldFog.enabled) {
-      this.fog.color = new Color(this.worldFog.color)
-      this.fog.near = this.worldFog.near
-      this.fog.far = this.worldFog.far
-    } else {
-      this.fog.near = 0
-      this.fog.far = 10000
-    }
-  }
-
   get avatar(): Group {
     return this.player.avatar
   }
@@ -482,47 +421,17 @@ export class EngineService {
   addWorldObject(obj: Object3D) {
     this.worldNode.add(obj)
     switch (obj.name) {
-      case 'dirLight':
-        this.dirLight = obj as DirectionalLight
-        break
       case 'terrain':
         this.terrain = obj as Group
         break
       case 'water':
         this.water = obj as Group
-        this.updateFog()
         break
     }
   }
 
   addUser(group: Group) {
-    const user = this.userSvc.getUser(group.name)
-    const div = document.createElement('div')
-    div.className = 'text-label'
-    div.textContent = user?.name ?? ''
-
-    const label = new CSS2DObject(div)
-    this.labelMap.set(group.name, label)
-    this.labelScene.add(label)
-    this.usersNode.add(group)
-  }
-
-  setSkybox(skybox: Group) {
-    if (!this.skyNode) {
-      return
-    }
-    disposeGroupMaterials(this.skyNode)
-    disposeGroupGeometries(this.skyNode)
-    this.skyNode.clear()
-    this.skyNode.add(skybox)
-  }
-
-  setClouds(clouds: Group) {
-    if (!this.cloudsNode || this.cloudsNode.children[0] === clouds) {
-      return
-    }
-    this.cloudsNode.clear()
-    this.cloudsNode.add(clouds)
+    this.remoteUsers.add(group)
   }
 
   removeObject(group: Group) {
@@ -540,36 +449,12 @@ export class EngineService {
     this.pointerDirty = true
   }
 
-  removeLight(light: PointLight) {
-    light.parent?.remove(light)
-    light.dispose()
-  }
-
-  refreshLights(length: number) {
-    if (this.scene == null) {
-      return
-    }
-
-    while (this.pointLights.length > length) {
-      const light = this.pointLights.pop()!
-      this.removeLight(light)
-    }
-    while (this.pointLights.length < length) {
-      const light = new PointLight(0, 0)
-      this.pointLights.push(light)
-      this.scene.add(light)
-    }
-  }
-
   removeWorldObject(group: Group) {
     if (!group) {
       return
     }
 
     switch (group.name) {
-      case 'dirLight':
-        this.dirLight = null
-        break
       case 'terrain':
         this.terrain = null
         break
@@ -584,17 +469,11 @@ export class EngineService {
   }
 
   removeUser(group: Group) {
-    const label = this.labelMap.get(group.name)
-    if (label != null) {
-      this.labelScene.remove(label)
-    }
-    disposeGroupMaterials(group)
-    disposeGroupGeometries(group)
-    this.usersNode.remove(group)
+    this.remoteUsers.remove(group)
   }
 
   users(): Group[] {
-    return this.usersNode.children as Group[]
+    return this.remoteUsers.list()
   }
 
   getMemInfo(): [{geometries: number; textures: number}, number] {
@@ -874,10 +753,12 @@ export class EngineService {
     this.renderer.clear()
     this.renderer.info.reset()
     this.renderer.render(this.scene, this.activeCamera)
-    this.labelRenderer.render(this.labelScene, this.activeCamera)
+    this.remoteUsers.renderLabels(this.activeCamera)
     // Render build scene last
-    this.renderer.clearDepth()
-    this.renderer.render(this.buildScene, this.activeCamera)
+    if (this.buildSvc.buildMode()) {
+      this.renderer.clearDepth()
+      this.renderer.render(this.buildSvc.scene, this.activeCamera)
+    }
 
     if (this.animationElapsed > 0.1) {
       this.texturesAnimation.set(this.frameId)
@@ -888,36 +769,16 @@ export class EngineService {
 
     if (!this.buildSvc.buildMode()) {
       this.moveCamera()
-      this.animateProps()
-      this.updatePointLights()
+      this.propAnimSvc.animateProps(
+        this.animatedObjects,
+        this.deltaSinceLastFrame
+      )
+      this.lightingSvc.updatePointLights(this.player.position, this.litObjects)
       this.updateSound()
     }
 
-    this.animateClouds()
-    this.moveUsers()
-  }
-
-  private animateClouds() {
-    const clouds = this.cloudsNode?.children[0]
-    if (!clouds) {
-      return
-    }
-    const dt = this.deltaSinceLastFrame * 0.01
-    for (const child of clouds.children) {
-      if (!child.visible) {
-        continue
-      }
-      const mat = (child as Mesh).material as MeshBasicMaterial
-      const {speedX, speedZ} = child.userData
-      if (mat.map) {
-        mat.map.offset.x = (mat.map.offset.x + speedX * dt) % 1
-        mat.map.offset.y = (mat.map.offset.y + speedZ * dt) % 1
-      }
-      if (mat.alphaMap) {
-        mat.alphaMap.offset.x = (mat.alphaMap.offset.x + speedX * dt) % 1
-        mat.alphaMap.offset.y = (mat.alphaMap.offset.y + speedZ * dt) % 1
-      }
-    }
+    this.skySvc.animateClouds(this.deltaSinceLastFrame)
+    this.remoteUsers.update(this.deltaSinceLastFrame)
   }
 
   private resize(): void {
@@ -933,7 +794,7 @@ export class EngineService {
     this.thirdFrontCamera.updateProjectionMatrix()
     this.lodCamera.updateProjectionMatrix()
     this.renderer?.setSize(width, height)
-    this.labelRenderer?.setSize(width, height)
+    this.remoteUsers.resizeLabels(width, height)
   }
 
   private pointedProp() {
@@ -1017,13 +878,9 @@ export class EngineService {
       return
     }
     if (obj.parent?.name === 'terrain') {
-      this.buildSvc.selectCell(obj, faceIndex, this.buildNode)
+      this.buildSvc.selectCell(obj, faceIndex)
     } else {
-      this.buildSvc.selectProp(
-        obj,
-        this.buildNode,
-        event.ctrlKey || event.metaKey
-      )
+      this.buildSvc.selectProp(obj, event.ctrlKey || event.metaKey)
     }
   }
 
@@ -1136,46 +993,6 @@ export class EngineService {
     }
   }
 
-  private updatePointLights() {
-    const seen: {dist: number; obj: Group; pos: Vector3Like}[] = []
-    this.litObjects.forEach((obj) => {
-      this.tmpObjPos.copy(obj.position).add(obj.parent!.parent!.position)
-      seen.push({
-        dist: this.player.position.distanceToSquared(this.tmpObjPos),
-        obj: obj,
-        pos: {x: this.tmpObjPos.x, y: this.tmpObjPos.y, z: this.tmpObjPos.z}
-      })
-    })
-
-    seen.sort((a, b) => a.dist - b.dist)
-    const toLit = seen.slice(0, this.pointLights.length)
-
-    const now = Date.now()
-    this.pointLights.forEach((light, index) => {
-      light.position.set(0, 0, 0)
-      light.intensity = 0
-      light.decay = 0.2
-      light.distance = 0.01
-      light.color.set(0xffffff)
-      light.castShadow = false
-
-      const prop = toLit[index]
-      if (prop?.obj == null) {
-        return
-      }
-      const rnd = Math.random()
-      const fxFn = lightFxMap[prop.obj.userData.light?.fx]
-      const fx = fxFn ? fxFn(now, rnd) : 1
-      if (prop.obj.userData.coronaObj?.visible) {
-        prop.obj.userData.coronaObj.material.opacity = fx
-      }
-      light.position.set(prop.pos.x, prop.pos.y, prop.pos.z)
-      light.color.set(prop.obj.userData.light?.color ?? 0xffffff)
-      light.intensity = 2.5 * fx * (prop.obj.userData.light?.brightness ?? 0.5)
-      light.distance = prop.obj.userData.light?.radius ?? 10
-    })
-  }
-
   private moveCamera() {
     this.activeCamera.getWorldDirection(this.cameraDirection)
     const reverse = this.activeCamera === this.thirdFrontCamera ? -1 : 1
@@ -1204,12 +1021,8 @@ export class EngineService {
     this.activeCamera.getWorldPosition(this.cameraPosition)
     this.player.inWater.set(this.water?.position.y >= this.cameraPosition.y)
 
-    this.skybox.position.copy(this.player.position)
-    this.dirLight?.position.set(
-      -50 + this.player.position.x,
-      80 + this.player.position.y,
-      10 + this.player.position.z
-    )
+    this.skySvc.group.position.copy(this.player.position)
+    this.lightingSvc.updateDirLight(this.player.position)
 
     if (++this.coronaFrameCount % 3 === 0 && this.coronaObjects.size > 0) {
       // Skip some frames because this causes heavy
@@ -1227,69 +1040,6 @@ export class EngineService {
       },
       theta: this.yaw
     })
-  }
-
-  private animateProps() {
-    for (const prop of this.animatedObjects) {
-      this.propAnimSvc.moveProp(prop, this.deltaSinceLastFrame)
-      this.propAnimSvc.rotateProp(prop, this.deltaSinceLastFrame)
-      prop.updateMatrix()
-      if (
-        prop.userData.animation?.move == null &&
-        prop.userData.animation?.rotate == null
-      ) {
-        this.animatedObjects.delete(prop)
-        prop.parent?.userData.bvhUpdate?.next()
-      }
-    }
-  }
-
-  private moveUsers() {
-    for (const u of this.userSvc.userList()) {
-      const user = this.usersNode.getObjectByName(u.id)
-      if (user == null) {
-        continue
-      }
-      u.completion = Math.min(1, u.completion + this.deltaSinceLastFrame / 0.2)
-      this.tmpPrevUserPos.copy(user.position)
-      user.position.set(
-        u.oldX + (u.x - u.oldX) * u.completion,
-        u.oldY + (u.y - u.oldY) * u.completion,
-        u.oldZ + (u.z - u.oldZ) * u.completion
-      )
-      user.rotation.set(
-        u.oldRoll + shortestAngle(u.oldRoll, u.roll) * u.completion,
-        u.oldYaw + shortestAngle(u.oldYaw, u.yaw) * u.completion,
-        0,
-        'YZX'
-      )
-      const animation: AvatarAnimationPlayer | undefined =
-        user.userData.animationPlayer
-      // Velocity is 0 if completion is done
-      const velocity =
-        u.completion < 1
-          ? this.tmpPrevUserPos.distanceTo(user.position) /
-            this.deltaSinceLastFrame
-          : 0
-      // Disable gesture if animation is complete
-      if (
-        animation?.animate(
-          this.deltaSinceLastFrame,
-          u.state,
-          u.gesture,
-          velocity
-        )
-      ) {
-        u.gesture = null
-      }
-      // Labels
-      const div = this.labelMap.get(user.name)
-      if (div == null) {
-        return
-      }
-      div.position.copy(user.position)
-      div.position.y += user.userData.height ?? 0
-    }
   }
 
   private alignSprite(prop: Group, axisAlignment: string) {
@@ -1334,7 +1084,7 @@ export class EngineService {
         targets.push(chunk)
       }
     }
-    targets.push(...this.usersNode.children)
+    targets.push(...this.remoteUsers.node.children)
     if (this.player.avatar.visible) {
       targets.push(this.player.avatar)
     }
@@ -1399,33 +1149,14 @@ export class EngineService {
         cam.layers.enable(1)
       }
       this.raycaster.layers.enable(1)
-      for (const prop of this.animatedObjects) {
-        if (prop.parent?.parent != null && prop.userData.posOrig != null) {
-          prop.position
-            .copy(prop.userData.posOrig)
-            .sub(prop.parent.parent.position)
-        }
-        if (prop.userData.rotOrig != null) {
-          prop.rotation.copy(prop.userData.rotOrig)
-        }
-        prop.updateMatrix()
-      }
+      this.propAnimSvc.resetTransforms(this.animatedObjects)
       this.buildSvc.updatePropSelectionBox()
     } else {
       for (const cam of this.cameras) {
         cam.layers.disable(1)
       }
       this.raycaster.layers.disable(1)
-      for (const prop of this.animatedObjects) {
-        const anim = prop.userData.animation
-        for (const data of [anim?.move, anim?.rotate]) {
-          if (data != null) {
-            data.completion = 0
-            data.direction = 1
-            data.waiting = 0
-          }
-        }
-      }
+      this.propAnimSvc.resetAnimations(this.animatedObjects)
     }
     this.pointerDirty = true
   }

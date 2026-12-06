@@ -1,9 +1,52 @@
 import type {Group} from 'three'
 import {Service} from '@angular/core'
-import {RPM, X_AXIS, Y_AXIS, Z_AXIS} from '../utils/constants'
+import {RPM} from '../utils/constants'
+import {X_AXIS, Y_AXIS, Z_AXIS} from '../utils/three'
 
 @Service()
 export class PropAnimationService {
+  animateProps(props: Set<Group>, delta: number) {
+    for (const prop of props) {
+      this.moveProp(prop, delta)
+      this.rotateProp(prop, delta)
+      prop.updateMatrix()
+      if (
+        prop.userData.animation?.move == null &&
+        prop.userData.animation?.rotate == null
+      ) {
+        props.delete(prop)
+        prop.parent?.userData.bvhUpdate?.next()
+      }
+    }
+  }
+
+  resetTransforms(props: Iterable<Group>) {
+    for (const prop of props) {
+      if (prop.parent?.parent != null && prop.userData.posOrig != null) {
+        prop.position
+          .copy(prop.userData.posOrig)
+          .sub(prop.parent.parent.position)
+      }
+      if (prop.userData.rotOrig != null) {
+        prop.rotation.copy(prop.userData.rotOrig)
+      }
+      prop.updateMatrix()
+    }
+  }
+
+  resetAnimations(props: Iterable<Group>) {
+    for (const prop of props) {
+      const anim = prop.userData.animation
+      for (const data of [anim?.move, anim?.rotate]) {
+        if (data != null) {
+          data.completion = 0
+          data.direction = 1
+          data.waiting = 0
+        }
+      }
+    }
+  }
+
   moveProp(prop: Group, delta: number) {
     const moveData = prop.userData.animation.move
     if (moveData == null) {

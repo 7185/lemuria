@@ -23,30 +23,25 @@ import {
   toArray
 } from 'rxjs'
 import {Box3, Cache, Group, LOD} from 'three'
-import type {AvatarAnimationManager} from '../animation'
-import type {User} from '../user'
+import type {AvatarAnimationManager} from '../animation/avatar-animation.manager'
+import type {User} from '../user/user.model'
 import type {LightData} from './lighting.service'
 import type {PropEntry} from './prop.service'
 import type {SkyData} from './sky.service'
 import type {TerrainData, WaterData} from './terrain.service'
 import {environment} from '../../environments/environment'
-import {AvatarAnimationService} from '../animation'
+import {AvatarAnimationService} from '../animation/avatar-animation.service'
 import {AuthService} from '../auth/auth.service'
 import {BuildService} from '../engine/build.service'
 import {EngineService} from '../engine/engine.service'
 import {PlayerCollider} from '../engine/player-collider'
 import {TeleportService} from '../engine/teleport.service'
-import {SocketService} from '../network'
+import {SocketService} from '../network/socket.service'
 import {SettingsService} from '../settings/settings.service'
-import {UserService} from '../user'
+import {UserService} from '../user/user.service'
 import {DEG, EYE_LEVEL} from '../utils/constants'
-import {
-  disposeGroupGeometries,
-  disposeGroupMaterials,
-  modelName,
-  posToStringYaw,
-  stringToPos
-} from '../utils/utils'
+import {disposeGroupGeometries, disposeGroupMaterials} from '../utils/three'
+import {modelName, posToStringYaw, stringToPos} from '../utils/utils'
 import {WorkerService} from '../worker/worker.service'
 import {LightingService} from './lighting.service'
 import {PropActionService} from './prop-action.service'

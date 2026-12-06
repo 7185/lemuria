@@ -10,10 +10,10 @@ import {
   VirtualScrollerModule
 } from '@iharbeck/ngx-virtual-scroller'
 import {provideTranslocoScope, TranslocoDirective} from '@jsverse/transloco'
-import type {Message} from '../../network'
-import {SocketService} from '../../network'
+import type {Message} from '../../network/socket.service'
+import {SocketService} from '../../network/socket.service'
 import {SettingsService} from '../../settings/settings.service'
-import {UserService} from '../../user'
+import {UserService} from '../../user/user.service'
 import {LinkifyPipe} from '../../utils/linkify.pipe'
 
 @Component({

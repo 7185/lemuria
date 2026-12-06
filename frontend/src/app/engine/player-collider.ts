@@ -17,6 +17,7 @@ import {
 } from 'three'
 import type {WorkerService} from '../worker/worker.service'
 import {environment} from '../../environments/environment'
+import {COLORS} from '../utils/constants'
 
 const playerBoxSide = environment.world.collider.boxSide
 const playerHalfSide = environment.world.collider.boxSide / 2
@@ -31,7 +32,7 @@ export class PlayerCollider {
   boxHeight: number
   colliderBox: Group
   boxMaterial = new MeshBasicMaterial({
-    color: 0x00ff00,
+    color: COLORS.green,
     wireframe: true
   })
 
@@ -56,7 +57,7 @@ export class PlayerCollider {
     intersectsTriangle: (tri: Triangle) => {
       if (this.topBox.intersectsTriangle(tri)) {
         this.boxCollision = true
-        this.boxMaterial.color.setHex(0xff0000)
+        this.boxMaterial.color.setHex(COLORS.red)
       }
 
       if (this.bottomBox.intersectsTriangle(tri)) {
@@ -68,7 +69,7 @@ export class PlayerCollider {
         const worldY = rayHit.y + this.currentOffsetY
         if (worldY > this.stepPosY) {
           if (!this.boxCollision) {
-            this.boxMaterial.color.setHex(0xffff00)
+            this.boxMaterial.color.setHex(COLORS.yellow)
           }
           if (this.climbHeight == null || this.climbHeight < worldY) {
             this.climbHeight = worldY
@@ -146,7 +147,7 @@ export class PlayerCollider {
     this.boxCollision = false
     this.feetCollision = false
     this.climbHeight = null
-    this.boxMaterial.color.setHex(0x00ff00)
+    this.boxMaterial.color.setHex(COLORS.green)
   }
 
   testBoundsTree(

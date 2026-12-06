@@ -5,14 +5,15 @@ import {
   Box3,
   BufferAttribute,
   BufferGeometry,
+  Color,
   Group,
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
+  SRGBColorSpace,
   Vector3
 } from 'three'
-import {SRGBToLinear} from 'three/src/math/ColorManagement.js'
-import {EngineService} from '../engine/engine.service'
+import {disposeGroupGeometries, disposeGroupMaterials} from '../utils/three'
 import {colorHexToStr, colorStrToHex, hexToRgb, rgbToHex} from '../utils/utils'
 import {PropService} from './prop.service'
 
@@ -51,9 +52,9 @@ const defaultCloudLayer = (layer?: Partial<CloudLayer>): CloudLayer => ({
 
 @Service()
 export class SkyService {
-  private readonly engineSvc = inject(EngineService)
   private readonly propSvc = inject(PropService)
 
+  readonly group = new Group()
   skybox = signal('')
   skyTop = signal(colorHexToStr(0))
   skyNorth = signal(colorHexToStr(0))
@@ -67,11 +68,16 @@ export class SkyService {
     defaultCloudLayer()
   ])
 
+  private readonly skyNode = new Group()
   private readonly cloudGeometry = this.createCloudDomeGeometry()
   private readonly cloudsGroup = new Group()
   private readonly cloudMeshes: Mesh[] = []
 
   constructor() {
+    this.group.scale.set(500, 500, 500)
+    this.group.name = 'skybox'
+    this.group.add(this.skyNode, this.cloudsGroup)
+
     for (let i = 0; i < 3; i++) {
       const mat = new MeshBasicMaterial({
         transparent: true,
@@ -126,6 +132,25 @@ export class SkyService {
     )
   }
 
+  animateClouds(delta: number) {
+    const dt = delta * 0.01
+    for (const mesh of this.cloudMeshes) {
+      if (!mesh.visible) {
+        continue
+      }
+      const mat = mesh.material as MeshBasicMaterial
+      const {speedX, speedZ} = mesh.userData
+      if (mat.map) {
+        mat.map.offset.x = (mat.map.offset.x + speedX * dt) % 1
+        mat.map.offset.y = (mat.map.offset.y + speedZ * dt) % 1
+      }
+      if (mat.alphaMap) {
+        mat.alphaMap.offset.x = (mat.alphaMap.offset.x + speedX * dt) % 1
+        mat.alphaMap.offset.y = (mat.alphaMap.offset.y + speedZ * dt) % 1
+      }
+    }
+  }
+
   private createSkybox(
     skybox: string,
     skyColors: {
@@ -158,9 +183,14 @@ export class SkyService {
            0, -1,  0  // bottom vertex (5)
         ]
 
-    const colors = ['north', 'east', 'south', 'west', 'top', 'bottom']
-      .flatMap((attr) => skyColors[attr])
-      .map((c: number) => SRGBToLinear(c / 255))
+    const tmpColor = new Color()
+    const colors = ['north', 'east', 'south', 'west', 'top', 'bottom'].flatMap(
+      (attr) => {
+        const [r, g, b] = skyColors[attr]
+        tmpColor.setRGB(r / 255, g / 255, b / 255, SRGBColorSpace)
+        return [tmpColor.r, tmpColor.g, tmpColor.b]
+      }
+    )
 
     octGeom.setAttribute(
       'position',
@@ -204,7 +234,10 @@ export class SkyService {
         skyboxGroup.add(skyboxRwx)
       })
     }
-    this.engineSvc.setSkybox(skyboxGroup)
+    disposeGroupMaterials(this.skyNode)
+    disposeGroupGeometries(this.skyNode)
+    this.skyNode.clear()
+    this.skyNode.add(skyboxGroup)
   }
 
   private createCloudDomeGeometry(): BufferGeometry {
@@ -223,7 +256,6 @@ export class SkyService {
   }
 
   private updateClouds(layers: CloudLayer[], path: string) {
-    this.engineSvc.setClouds(this.cloudsGroup)
     const mgr = this.propSvc.rwxMaterialManager
     const resFolder = path ? `${path}/textures` : mgr.folder
 

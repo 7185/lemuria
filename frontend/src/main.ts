@@ -7,7 +7,7 @@ import {provideTransloco} from '@jsverse/transloco'
 import {appRoutes} from './app/app-routes'
 import {AppComponent} from './app/app.component'
 import {TranslocoHttpLoader} from './app/i18n/transloco-loader'
-import {jwtInterceptor} from './app/network'
+import {jwtInterceptor} from './app/network/http.interceptor'
 import {environment} from './environments/environment'
 
 bootstrapApplication(AppComponent, {

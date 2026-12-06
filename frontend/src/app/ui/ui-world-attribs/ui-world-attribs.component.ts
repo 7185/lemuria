@@ -16,6 +16,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import {provideTranslocoScope, TranslocoDirective} from '@jsverse/transloco'
 import {EngineService} from '../../engine/engine.service'
+import {COLORS} from '../../utils/constants'
 import {colorHexToStr, colorStrToHex, hexToRgb} from '../../utils/utils'
 import {LightingService} from '../../world/lighting.service'
 import {SkyService} from '../../world/sky.service'
@@ -59,21 +60,19 @@ export class UiWorldAttribsComponent {
 
   protected gravity = signal(this.engineSvc.gravity)
   protected terrain = signal(this.terrainSvc.terrain != null)
-  protected fog = signal(this.lightingSvc.worldFog?.enabled ?? false)
+  protected fog = signal(this.lightingSvc.worldFog().enabled)
   protected terrainOffset = signal(this.terrainSvc.terrain?.position.y ?? 0)
-  protected fogMin = signal(this.lightingSvc.worldFog?.near ?? 0)
-  protected fogMax = signal(this.lightingSvc.worldFog?.far ?? 120)
+  protected fogMin = signal(this.lightingSvc.worldFog().near)
+  protected fogMax = signal(this.lightingSvc.worldFog().far)
   protected lightDirX = signal(this.lightingSvc.dirLightTarget[0] | 0)
   protected lightDirY = signal(this.lightingSvc.dirLightTarget[1] | 0)
   protected lightDirZ = signal(this.lightingSvc.dirLightTarget[2] | 0)
-  protected fogColor = signal(
-    colorHexToStr(this.lightingSvc.worldFog?.color ?? 0x00007f)
-  )
+  protected fogColor = signal(colorHexToStr(this.lightingSvc.worldFog().color))
   protected ambLight = signal(colorHexToStr(this.lightingSvc.ambLightColor))
   protected dirLight = signal(colorHexToStr(this.lightingSvc.dirLightColor))
   protected water = signal(this.terrainSvc.water != null)
   protected waterColor = signal(
-    colorHexToStr(this.terrainSvc.water?.userData?.color ?? 0x00ffff)
+    colorHexToStr(this.terrainSvc.water?.userData?.color ?? COLORS.cyan)
   )
   protected waterTextureBottom = signal(
     this.terrainSvc.water?.userData?.texture_bottom || ''
@@ -91,12 +90,12 @@ export class UiWorldAttribsComponent {
 
   constructor() {
     effect(() => {
-      this.lightingSvc.worldFog = {
+      this.lightingSvc.worldFog.set({
         color: colorStrToHex(this.fogColor()),
         near: this.fogMin(),
         far: this.fogMax(),
         enabled: this.fog()
-      }
+      })
     })
     effect(() => {
       this.lightingSvc.ambLightColor = colorStrToHex(this.ambLight())

@@ -41,12 +41,9 @@ import {environment} from '../../environments/environment'
 import {AudioService} from '../engine/audio.service'
 import {TeleportService} from '../engine/teleport.service'
 import {SettingsService} from '../settings/settings.service'
-import {
-  disposeMaterial,
-  getObjectsByUserData,
-  posToStringYaw,
-  rgbToHex
-} from '../utils/utils'
+import {COLORS} from '../utils/constants'
+import {disposeMaterial, getObjectsByUserData} from '../utils/three'
+import {posToStringYaw, rgbToHex} from '../utils/utils'
 import {WorkerService} from '../worker/worker.service'
 import {PropService} from './prop.service'
 
@@ -266,7 +263,7 @@ export class PropActionService {
           prop.userData[trigger].light.push({
             color: cmd.color
               ? rgbToHex(cmd.color.r, cmd.color.g, cmd.color.b)
-              : 0xffffff,
+              : COLORS.white,
             brightness: cmd.brightness,
             radius: cmd.radius,
             fx: cmd.fx,
@@ -861,7 +858,7 @@ export class PropActionService {
       prop.userData.corona.texture.endsWith('.jpg') ? '' : '.jpg'
     }`
     const size = prop.userData.corona?.size / 100 || 1
-    const color = prop.userData.light?.color ?? 0xffffff
+    const color = prop.userData.light?.color ?? COLORS.white
     this.textureLoader.load(textureUrl, (bitmap) => {
       const texture = new Texture(bitmap)
       texture.colorSpace = SRGBColorSpace

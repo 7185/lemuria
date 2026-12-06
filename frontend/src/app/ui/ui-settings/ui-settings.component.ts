@@ -20,6 +20,7 @@ import {
 } from '@jsverse/transloco'
 import {EngineService} from '../../engine/engine.service'
 import {SettingsService} from '../../settings/settings.service'
+import {LightingService} from '../../world/lighting.service'
 
 @Component({
   imports: [
@@ -48,6 +49,7 @@ export class UiSettingsComponent {
   maxFps: number
   maxLights: number
   private readonly engineSvc = inject(EngineService)
+  private readonly lightingSvc = inject(LightingService)
   private readonly settings = inject(SettingsService)
   private readonly translocoSvc = inject(TranslocoService)
   protected archivedMedia = signal<boolean>(
@@ -77,12 +79,12 @@ export class UiSettingsComponent {
       this.settings.set('verticalChat', verticalChat)
     })
     this.maxFps = this.engineSvc.maxFps()
-    this.maxLights = this.engineSvc.maxLights()
+    this.maxLights = this.lightingSvc.maxLights()
   }
 
   save() {
     this.engineSvc.maxFps.set(this.maxFps)
-    this.engineSvc.maxLights.set(this.maxLights)
+    this.lightingSvc.maxLights.set(this.maxLights)
     this.settings.set('archivedMedia', this.archivedMedia() ?? false)
   }
 }

@@ -6,7 +6,7 @@ import {Router} from '@angular/router'
 import {catchError, tap, throwError} from 'rxjs'
 import {environment} from '../../environments/environment'
 import {SettingsService} from '../settings/settings.service'
-import {User} from '../user'
+import {User} from '../user/user.model'
 import {getCookie} from '../utils/utils'
 
 @Service()

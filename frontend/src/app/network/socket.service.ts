@@ -5,10 +5,10 @@ import {TranslocoService} from '@jsverse/transloco'
 import {interval, Subject} from 'rxjs'
 import {webSocket} from 'rxjs/webSocket'
 import {Vector3} from 'three'
-import type {User} from '../user'
+import type {User} from '../user/user.model'
 import {environment} from '../../environments/environment'
 import {EngineService} from '../engine/engine.service'
-import {UserService} from '../user'
+import {UserService} from '../user/user.service'
 
 export interface PositionPayload {
   pos: Vector3

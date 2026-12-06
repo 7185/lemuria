@@ -36,7 +36,21 @@ export class UserService {
           id: u.id,
           name: u.name,
           avatar: u.avatar,
-          world: u.world
+          world: u.world,
+          x: u.x ?? 0,
+          y: u.y ?? 0,
+          z: u.z ?? 0,
+          roll: u.roll ?? 0,
+          yaw: u.yaw ?? 0,
+          pitch: u.pitch ?? 0,
+          oldX: u.x ?? 0,
+          oldY: u.y ?? 0,
+          oldZ: u.z ?? 0,
+          oldRoll: u.roll ?? 0,
+          oldYaw: u.yaw ?? 0,
+          oldPitch: u.pitch ?? 0,
+          state: u.state ?? 'idle',
+          gesture: u.gesture ?? null
         })
       )
     }

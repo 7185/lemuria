@@ -16,6 +16,7 @@ import {
 } from 'three'
 import {environment} from '../../environments/environment'
 import {SettingsService} from '../settings/settings.service'
+import {COLORS} from '../utils/constants'
 import {modelName} from '../utils/utils'
 
 export type PropCtl = [
@@ -172,7 +173,7 @@ export class PropService {
     unknownGeometry.clearGroups()
     unknownGeometry.addGroup(0, unknownGeometry.getIndex()!.count, 0)
     const unknown = new Group().add(
-      new Mesh(unknownGeometry, [new MeshBasicMaterial({color: 0x000000})])
+      new Mesh(unknownGeometry, [new MeshBasicMaterial({color: COLORS.black})])
     )
     unknown.userData.isError = true
     unknown.userData.rwx = {axisAlignment: 'zorienty'}
