@@ -102,10 +102,13 @@ export class PlayerCollider {
       return
     }
     this.bvhRunning = true
-    while (this.bvhQueue.length > 0) {
-      await this.updateChunkBVH(this.bvhQueue.shift()!, workerSvc)
+    try {
+      while (this.bvhQueue.length > 0) {
+        await this.updateChunkBVH(this.bvhQueue.shift()!, workerSvc)
+      }
+    } finally {
+      this.bvhRunning = false
     }
-    this.bvhRunning = false
   }
 
   createBoundingBox(boxHeight: number, position: Vector3) {
@@ -172,14 +175,14 @@ export class PlayerCollider {
     if (!chunk.parent?.parent) {
       return
     }
-    const buffers = this.extractCollisionBuffers(chunk)
-    // If the mesh is empty (no faces): we don't need a bounds tree
-    if (!buffers) {
-      chunk.parent.userData.boundsTree = null
-      chunk.parent.visible = true
-      return
-    }
     try {
+      const buffers = this.extractCollisionBuffers(chunk)
+      // If the mesh is empty (no faces): we don't need a bounds tree
+      if (!buffers) {
+        chunk.parent.userData.boundsTree = null
+        chunk.parent.visible = true
+        return
+      }
       const boundsTree = await workerSvc.computeBVH(
         buffers.positions,
         buffers.indices

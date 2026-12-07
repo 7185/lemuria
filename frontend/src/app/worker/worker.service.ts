@@ -3,6 +3,7 @@ import {BufferAttribute, BufferGeometry} from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 
 interface PendingRequest {
+  worker: Worker
   resolve: (value: unknown) => void
   reject: (reason: Error) => void
 }
@@ -29,6 +30,19 @@ export class WorkerService {
         geometry.setAttribute('position', new BufferAttribute(data.position, 3))
         return MeshBVH.deserialize(data.serialized, geometry)
       })
+
+    const onWorkerError = (worker: Worker) => (event: ErrorEvent) => {
+      const err = new Error(event.message || 'Worker error')
+      for (const [id, req] of this.pending) {
+        if (req.worker === worker) {
+          this.pending.delete(id)
+          req.reject(err)
+        }
+      }
+    }
+
+    this.actionWorker.onerror = onWorkerError(this.actionWorker)
+    this.bvhWorker.onerror = onWorkerError(this.bvhWorker)
   }
 
   textCanvas(
@@ -81,6 +95,7 @@ export class WorkerService {
     const id = this.messageId++
     return new Promise<T>((resolve, reject) => {
       this.pending.set(id, {
+        worker,
         resolve: resolve as (value: unknown) => void,
         reject
       })

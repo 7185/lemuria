@@ -22,14 +22,22 @@ addEventListener('message', async ({data}) => {
   }
 
   if (data.type === 'parseActionRequest') {
-    let parsed = actionCache.get(data.act)
-    if (parsed === undefined) {
-      if (actionCache.size >= 5000) {
-        actionCache.clear()
+    try {
+      let parsed = actionCache.get(data.act)
+      if (parsed === undefined) {
+        if (actionCache.size >= 5000) {
+          actionCache.clear()
+        }
+        parsed = actionParser.parse(data.act)
+        actionCache.set(data.act, parsed)
       }
-      parsed = actionParser.parse(data.act)
-      actionCache.set(data.act, parsed)
+      postMessage({type: 'parseActionResult', parsed, id: data.id})
+    } catch (error) {
+      postMessage({
+        type: 'parseActionError',
+        error: error instanceof Error ? error.message : String(error),
+        id: data.id
+      })
     }
-    postMessage({type: 'parseActionResult', parsed, id: data.id})
   }
 })

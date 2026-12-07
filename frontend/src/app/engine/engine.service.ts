@@ -56,11 +56,11 @@ Mesh.prototype.raycast = acceleratedRaycast
 // Don't update matrix for props that are out of visibility range to speed up
 // the render loop
 const _updateMatrixWorld = Object3D.prototype.updateMatrixWorld
-Object3D.prototype.updateMatrixWorld = function () {
+Object3D.prototype.updateMatrixWorld = function (force?: boolean) {
   if (this.name.endsWith('.rwx') && !this.parent?.visible) {
     return
   }
-  _updateMatrixWorld.call(this)
+  _updateMatrixWorld.call(this, force)
 }
 
 // This defines which chunks (offset from the current chunk we sit in) we will
@@ -411,7 +411,7 @@ export class EngineService {
   addChunk(chunk: LOD) {
     chunk.matrixAutoUpdate = false
     this.objectsNode.add(chunk)
-    chunk.updateMatrix()
+    chunk.updateMatrixWorld(true)
     this.updateLODs(chunk)
     this.chunkLODMap.set(
       `${chunk.userData.world.chunk.x}_${chunk.userData.world.chunk.z}`,
@@ -713,7 +713,7 @@ export class EngineService {
       this.player.position.z
     )
     this.lodCamera.rotation.copy(this.player.rotation)
-    this.lodCamera.updateMatrix()
+    this.lodCamera.updateMatrixWorld(true)
 
     for (const lod of this.objectsNode.children as LOD[]) {
       const oldLevel = lod.getCurrentLevel()
@@ -753,12 +753,13 @@ export class EngineService {
     this.timer.update()
     this.deltaFps += this.timer.getDelta()
 
-    if (this.deltaFps <= 1 / this.maxFps()) {
+    const frameInterval = 1 / this.maxFps()
+    if (this.deltaFps < frameInterval * 0.9) {
       return
     }
     this.fps.set(Math.round(1 / this.deltaFps))
     this.deltaSinceLastFrame = Math.min(this.deltaFps, 0.1)
-    this.deltaFps = (this.deltaFps % 1) / this.maxFps()
+    this.deltaFps %= frameInterval
     this.renderer.clear()
     this.renderer.info.reset()
     this.renderer.render(this.scene, this.activeCamera)

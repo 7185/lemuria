@@ -288,7 +288,7 @@ export class AvatarAnimationPlayer {
     // Compute the new frame ID, take looping into account
     const current =
       this.currentStepState.current +
-      Math.floor(deltaSecond * this.currentStepState.frameRate)
+      deltaSecond * this.currentStepState.frameRate
     this.currentStepState.current = loop
       ? current % this.currentStepState.total
       : current
@@ -297,19 +297,21 @@ export class AvatarAnimationPlayer {
       // this ensures that we can also always loop from a negative offset
       this.currentStepState.current += this.currentStepState.total
     }
+    if (loop && this.currentStepState.current >= this.currentStepState.total) {
+      this.currentStepState.current = 0
+    }
 
     if (this.currentStepState.frameRate !== threeSequence.frameRate) {
       // Scale the current cursor position based on frameRate change
       const ratio = threeSequence.frameRate / this.currentStepState.frameRate
-      this.currentStepState.current = Math.floor(
-        this.currentStepState.current * ratio
-      )
+      this.currentStepState.current *= ratio
       this.currentStepState.frameRate = threeSequence.frameRate
       this.currentStepState.total = threeSequence.frames.length
     }
 
     const {rootJointTag} = threeSequence
-    const frame = threeSequence.frames[this.currentStepState.current]
+    const frame =
+      threeSequence.frames[Math.floor(this.currentStepState.current)]
 
     if (frame === undefined) {
       // Frame not found, we're done with the current animation

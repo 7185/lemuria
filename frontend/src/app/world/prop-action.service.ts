@@ -931,7 +931,11 @@ export class PropActionService {
     this.audioSvc.bgUrl = prop.userData.sound
     this.audioLoader.load(
       url,
-      (sound) => this.audioSvc.playSound(sound, volume),
+      (sound) => {
+        if (this.audioSvc.bgUrl === prop.userData.sound) {
+          this.audioSvc.playSound(sound, volume)
+        }
+      },
       null,
       () => {
         // Error, usually 404

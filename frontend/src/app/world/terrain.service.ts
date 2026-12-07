@@ -3,7 +3,7 @@ import type {Vector3} from 'three'
 import type {BVHOptions, MeshBVH} from 'three-mesh-bvh'
 import {HttpClient} from '@angular/common/http'
 import {inject, Service, signal} from '@angular/core'
-import {forkJoin, from, map} from 'rxjs'
+import {catchError, EMPTY, finalize, forkJoin, from, map, of} from 'rxjs'
 import {
   BufferAttribute,
   ClampToEdgeWrapping,
@@ -247,7 +247,7 @@ export class TerrainService {
     this.terrain = terrainGroup
     this.terrainMaterials = []
 
-    const textureObservables: Observable<Texture>[] = []
+    const textureObservables: Observable<Texture | null>[] = []
 
     for (let j = 0; j < 63; j++) {
       textureObservables.push(
@@ -269,7 +269,8 @@ export class TerrainService {
             baseTexture.colorSpace = SRGBColorSpace
             this.applyTextureFiltering(baseTexture)
             return baseTexture
-          })
+          }),
+          catchError(() => of(null))
         )
       )
     }
@@ -409,53 +410,60 @@ flat varying vec2 vCellOrigin;`
     }
 
     const terrainGroup = this.terrain
-    this.loadingPages.add(`${xPage}_${zPage}`)
+    const pageKey = `${xPage}_${zPage}`
+    this.loadingPages.add(pageKey)
 
-    this.getTerrain(worldId, xPage, zPage).subscribe((elevData) => {
-      if (this.terrain !== terrainGroup) {
-        this.loadingPages.delete(`${xPage}_${zPage}`)
-        return
-      }
-      const geometry = new PlaneGeometry(
-        TERRAIN_PAGE_SIZE * 10,
-        TERRAIN_PAGE_SIZE * 10,
-        TERRAIN_PAGE_SIZE,
-        TERRAIN_PAGE_SIZE
+    this.getTerrain(worldId, xPage, zPage)
+      .pipe(
+        catchError(() => EMPTY),
+        finalize(() => this.loadingPages.delete(pageKey))
       )
-      geometry.rotateX(-Math.PI / 2)
-
-      const positions = geometry.getAttribute('position') as BufferAttribute
-      const stride = TERRAIN_PAGE_SIZE + 1
-      for (let z = 0; z < TERRAIN_PAGE_SIZE; z++) {
-        const rowOffset = z * TERRAIN_PAGE_SIZE
-        const vertexRow = z * stride
-        for (let x = 0; x < TERRAIN_PAGE_SIZE; x++) {
-          positions.setY(vertexRow + x, elevData[rowOffset + x]?.[1] / 100 || 0)
+      .subscribe((elevData) => {
+        if (this.terrain !== terrainGroup) {
+          return
         }
-      }
+        const geometry = new PlaneGeometry(
+          TERRAIN_PAGE_SIZE * 10,
+          TERRAIN_PAGE_SIZE * 10,
+          TERRAIN_PAGE_SIZE,
+          TERRAIN_PAGE_SIZE
+        )
+        geometry.rotateX(-Math.PI / 2)
 
-      const textures = new Uint16Array(TERRAIN_PAGE_SIZE * TERRAIN_PAGE_SIZE)
-      for (let k = 0; k < TERRAIN_PAGE_SIZE * TERRAIN_PAGE_SIZE; k++) {
-        const raw = elevData[k] == null ? 0 : elevData[k][0]
-        textures[k] = raw === 254 ? TERRAIN_HOLE_FLAG : raw
-      }
+        const positions = geometry.getAttribute('position') as BufferAttribute
+        const stride = TERRAIN_PAGE_SIZE + 1
+        for (let z = 0; z < TERRAIN_PAGE_SIZE; z++) {
+          const rowOffset = z * TERRAIN_PAGE_SIZE
+          const vertexRow = z * stride
+          for (let x = 0; x < TERRAIN_PAGE_SIZE; x++) {
+            positions.setY(
+              vertexRow + x,
+              elevData[rowOffset + x]?.[1] / 100 || 0
+            )
+          }
+        }
 
-      const terrainMesh = new Mesh(geometry, this.terrainMaterials)
-      terrainMesh.name = `${xPage}_${zPage}`
-      terrainMesh.userData.textures = textures
-      terrainMesh.userData.pageX = xPage
-      terrainMesh.userData.pageZ = zPage
-      this.rebuildPageIndices(terrainMesh)
-      geometry.computeVertexNormals()
-      terrainMesh.position.set(
-        xPage * TERRAIN_PAGE_SIZE * 10,
-        0,
-        zPage * TERRAIN_PAGE_SIZE * 10
-      )
-      this.terrain!.add(terrainMesh)
-      this.fixPageGaps(terrainMesh, xPage, zPage)
-      this.loadingPages.delete(`${xPage}_${zPage}`)
-    })
+        const textures = new Uint16Array(TERRAIN_PAGE_SIZE * TERRAIN_PAGE_SIZE)
+        for (let k = 0; k < TERRAIN_PAGE_SIZE * TERRAIN_PAGE_SIZE; k++) {
+          const raw = elevData[k] == null ? 0 : elevData[k][0]
+          textures[k] = raw === 254 ? TERRAIN_HOLE_FLAG : raw
+        }
+
+        const terrainMesh = new Mesh(geometry, this.terrainMaterials)
+        terrainMesh.name = pageKey
+        terrainMesh.userData.textures = textures
+        terrainMesh.userData.pageX = xPage
+        terrainMesh.userData.pageZ = zPage
+        this.rebuildPageIndices(terrainMesh)
+        geometry.computeVertexNormals()
+        terrainMesh.position.set(
+          xPage * TERRAIN_PAGE_SIZE * 10,
+          0,
+          zPage * TERRAIN_PAGE_SIZE * 10
+        )
+        this.terrain!.add(terrainMesh)
+        this.fixPageGaps(terrainMesh, xPage, zPage)
+      })
   }
 
   setSelectedCellHeight(height: number) {

@@ -20,7 +20,9 @@ export class AudioService {
   }
 
   playSound(buffer: AudioBuffer, volume: number) {
-    this.stopSound()
+    if (this.bgAudio.isPlaying) {
+      this.bgAudio.stop()
+    }
     this.bgAudio.setBuffer(buffer)
     this.bgAudio.setLoop(true)
     this.bgAudio.setVolume(volume)
