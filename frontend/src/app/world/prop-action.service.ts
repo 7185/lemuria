@@ -697,6 +697,7 @@ export class PropActionService {
             newMaterials[i] = child.material[i].clone()
             // Rebuild userData like the loader
             newMaterials[i].userData = {
+              owned: true,
               collision: child.material[i].userData.collision,
               ratio: child.material[i].userData.ratio,
               rwx: {
@@ -721,7 +722,13 @@ export class PropActionService {
             }
             newMaterials[i].needsUpdate = true
           }
-          disposeMaterial(child.material[i])
+          const animIdx = this.propSvc.animatedPictures.indexOf(
+            child.material[i]
+          )
+          if (animIdx !== -1) {
+            this.propSvc.animatedPictures.splice(animIdx, 1)
+          }
+          disposeMaterial(child.material[i], true)
         }
         child.material = newMaterials
         child.material.needsUpdate = true
@@ -754,6 +761,7 @@ export class PropActionService {
             newMaterials[i] = child.material[i].clone()
             // Rebuild userData like the loader
             newMaterials[i].userData = {
+              owned: true,
               collision: child.material[i].userData.collision,
               ratio: child.material[i].userData.ratio,
               rwx: {
@@ -775,7 +783,7 @@ export class PropActionService {
               console.error('Error in textCanvas:', error)
             }
           }
-          disposeMaterial(child.material[i])
+          disposeMaterial(child.material[i], true)
         }
         child.material = newMaterials
         child.material.needsUpdate = true
@@ -828,7 +836,7 @@ export class PropActionService {
               this.propSvc.rwxMaterialManager.getThreeMaterialPack(signature)
             newMaterials.push(curMat.threeMat)
             promises.push(forkJoin(curMat.loadingPromises))
-            disposeMaterial(m)
+            disposeMaterial(m, true)
           } else {
             newMaterials.push(m)
           }
@@ -839,9 +847,12 @@ export class PropActionService {
         if (tag && currentTag !== +tag) {
           return
         }
-        const mat = (child.material as LineBasicMaterial).clone()
+        const prevMat = child.material as LineBasicMaterial
+        const mat = prevMat.clone()
+        mat.userData = {...prevMat.userData, owned: true}
         mat.color.setRGB(color.r / 255, color.g / 255, color.b / 255)
         child.material = mat
+        disposeMaterial(prevMat, true)
       }
     })
     return forkJoin(promises)
@@ -872,7 +883,8 @@ export class PropActionService {
           color: color,
           blending: AdditiveBlending,
           sizeAttenuation: false,
-          depthTest: false
+          depthTest: false,
+          userData: {owned: true}
         })
       )
       corona.name = 'corona'

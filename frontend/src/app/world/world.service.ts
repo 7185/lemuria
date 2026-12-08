@@ -40,7 +40,7 @@ import {SocketService} from '../network/socket.service'
 import {SettingsService} from '../settings/settings.service'
 import {UserService} from '../user/user.service'
 import {DEG, EYE_LEVEL} from '../utils/constants'
-import {disposeGroupGeometries, disposeGroupMaterials} from '../utils/three'
+import {disposeGroupMaterials} from '../utils/three'
 import {modelName, posToStringYaw, stringToPos} from '../utils/utils'
 import {WorkerService} from '../worker/worker.service'
 import {LightingService} from './lighting.service'
@@ -480,8 +480,7 @@ export class WorldService {
         }
       }
 
-      disposeGroupMaterials(group)
-      disposeGroupGeometries(group)
+      disposeGroupMaterials(group, true)
       group.clear().add(o)
       group.userData.height = height
       group.userData.animationPlayer = (

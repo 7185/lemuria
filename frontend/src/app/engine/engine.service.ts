@@ -446,8 +446,7 @@ export class EngineService {
   removeObject(group: Group) {
     this.buildSvc.deselectProp(group)
     this.handleHiddenProp(group)
-    disposeGroupMaterials(group)
-    disposeGroupGeometries(group)
+    disposeGroupMaterials(group, true)
 
     const chunk = group.parent as Group
     chunk.remove(group)

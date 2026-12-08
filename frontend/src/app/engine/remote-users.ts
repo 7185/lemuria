@@ -7,7 +7,7 @@ import {
 } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
 import type {AvatarAnimationPlayer} from '../animation/avatar-animation.player'
 import {UserService} from '../user/user.service'
-import {disposeGroupGeometries, disposeGroupMaterials} from '../utils/three'
+import {disposeGroupMaterials} from '../utils/three'
 import {shortestAngle} from '../utils/utils'
 
 export class RemoteUsers {
@@ -52,8 +52,7 @@ export class RemoteUsers {
       this.labelScene.remove(label)
       this.labelMap.delete(group.name)
     }
-    disposeGroupMaterials(group)
-    disposeGroupGeometries(group)
+    disposeGroupMaterials(group, true)
     this.node.remove(group)
   }
 

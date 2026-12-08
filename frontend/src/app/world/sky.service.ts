@@ -13,7 +13,6 @@ import {
   SRGBColorSpace,
   Vector3
 } from 'three'
-import {disposeGroupGeometries, disposeGroupMaterials} from '../utils/three'
 import {colorHexToStr, colorStrToHex, hexToRgb, rgbToHex} from '../utils/utils'
 import {PropService} from './prop.service'
 
@@ -69,6 +68,7 @@ export class SkyService {
   ])
 
   private readonly skyNode = new Group()
+  private octMesh: Mesh | null = null
   private readonly cloudGeometry = this.createCloudDomeGeometry()
   private readonly cloudsGroup = new Group()
   private readonly cloudMeshes: Mesh[] = []
@@ -233,8 +233,24 @@ export class SkyService {
     octMesh.renderOrder = -6
     skyboxGroup.add(octMesh)
 
+    if (this.octMesh != null) {
+      this.octMesh.geometry.dispose()
+      const mats = Array.isArray(this.octMesh.material)
+        ? this.octMesh.material
+        : [this.octMesh.material]
+      for (const m of mats) {
+        m.dispose()
+      }
+    }
+    this.octMesh = octMesh
+    this.skyNode.clear()
+    this.skyNode.add(skyboxGroup)
+
     if (skybox) {
       this.propSvc.loadModel(skybox, true).subscribe((s) => {
+        if (skyboxGroup.parent !== this.skyNode) {
+          return
+        }
         const skyboxRwx = s.clone()
         const center = new Box3()
           .setFromObject(skyboxRwx)
@@ -246,10 +262,6 @@ export class SkyService {
         skyboxGroup.add(skyboxRwx)
       })
     }
-    disposeGroupMaterials(this.skyNode)
-    disposeGroupGeometries(this.skyNode)
-    this.skyNode.clear()
-    this.skyNode.add(skyboxGroup)
   }
 
   private createCloudDomeGeometry(): BufferGeometry {

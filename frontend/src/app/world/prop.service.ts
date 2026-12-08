@@ -17,6 +17,7 @@ import {
 import {environment} from '../../environments/environment'
 import {SettingsService} from '../settings/settings.service'
 import {COLORS} from '../utils/constants'
+import {disposeGroupGeometries, disposeGroupMaterials} from '../utils/three'
 import {modelName} from '../utils/utils'
 
 export type PropCtl = [
@@ -69,6 +70,7 @@ export class PropService {
   private basicLoader = new RWXLoader(new LoadingManager())
   private objects = new Map<string, Observable<Group>>()
   private avatars = new Map<string, Observable<Group>>()
+  private disposableModels = new Set<{rwx: Group; basic: boolean}>()
   private textureFiltering: boolean | null = null
 
   constructor() {
@@ -144,6 +146,13 @@ export class PropService {
   }
 
   cleanCache() {
+    for (const {rwx, basic} of this.disposableModels) {
+      disposeGroupGeometries(rwx)
+      if (basic) {
+        disposeGroupMaterials(rwx)
+      }
+    }
+    this.disposableModels.clear()
     this.objects.clear()
     this.avatars.clear()
     this.animatedPictures.length = 0
@@ -236,6 +245,7 @@ export class PropService {
             !hasTag && loaded instanceof Group ? flattenGroup(loaded) : loaded
           ) as Group
           this.setRwxBounds(rwx)
+          this.disposableModels.add({rwx, basic: loaderType !== 'prop'})
           observer.next(rwx)
           observer.complete()
         },

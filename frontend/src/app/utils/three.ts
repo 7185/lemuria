@@ -1,5 +1,5 @@
-import type {Group, LineBasicMaterial, MeshPhongMaterial, Object3D} from 'three'
-import {LineSegments, Mesh, Vector3} from 'three'
+import type {Group, Material, Object3D} from 'three'
+import {LineSegments, Mesh, Sprite, Vector3} from 'three'
 
 export const ZERO_VEC = new Vector3()
 export const X_AXIS = new Vector3(1, 0, 0)
@@ -49,18 +49,24 @@ export const getMeshes = (object: Object3D, children: Mesh[] = []) => {
 }
 
 /**
- * Dispose the material
+ * Dispose the material and its textures
  * @param material Material to dispose of
+ * @param ownedOnly When true, only dispose per-instance materials marked with userData.owned
  */
-export const disposeMaterial = (
-  material: MeshPhongMaterial | LineBasicMaterial
-) => {
-  if ('alphaMap' in material) {
-    material.alphaMap?.dispose()
-    material.specularMap?.dispose()
-    material.map?.dispose()
-    material.normalMap?.dispose()
+export const disposeMaterial = (material: Material, ownedOnly = false) => {
+  if (ownedOnly && material.userData?.owned !== true) {
+    return
   }
+  const m = material as Material & {
+    map?: {dispose(): void} | null
+    alphaMap?: {dispose(): void} | null
+    specularMap?: {dispose(): void} | null
+    normalMap?: {dispose(): void} | null
+  }
+  m.alphaMap?.dispose()
+  m.specularMap?.dispose()
+  m.map?.dispose()
+  m.normalMap?.dispose()
   material.dispose()
 }
 
@@ -77,17 +83,22 @@ export const disposeGroupGeometries = (group: Group) => {
 }
 
 /**
- * Dispose all materials from this group
+ * Dispose materials from this group
  * @param group
+ * @param ownedOnly When true, only dispose per-instance materials marked with userData.owned
  */
-export const disposeGroupMaterials = (group: Group) => {
+export const disposeGroupMaterials = (group: Group, ownedOnly = false) => {
   group.traverse((child: Object3D) => {
-    if (child instanceof Mesh || child instanceof LineSegments) {
+    if (
+      child instanceof Mesh ||
+      child instanceof LineSegments ||
+      child instanceof Sprite
+    ) {
       const materials = Array.isArray(child.material)
         ? child.material
         : [child.material]
       for (const m of materials) {
-        disposeMaterial(m)
+        disposeMaterial(m, ownedOnly)
       }
     }
   })
