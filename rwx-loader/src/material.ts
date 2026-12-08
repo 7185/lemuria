@@ -623,6 +623,9 @@ export class RWXMaterialManager {
   }
 
   clear(): void {
+    for (const pack of this.threeMaterialMap.values()) {
+      pack.threeMat.dispose()
+    }
     this.threeMaterialMap.clear()
     for (const texPromise of this.textureMap.values()) {
       texPromise.then((texture) => {

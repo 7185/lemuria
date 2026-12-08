@@ -509,4 +509,24 @@ describe('RWXLoader', () => {
     const signMat = mats[tagged[String(signTag)][0]]
     expect(signMat.userData.ratio).toBe(1)
   })
+
+  it('disposes cached materials and textures on RWXMaterialManager.clear', async () => {
+    const mgr = new RWXMaterialManager('/textures')
+    const rwxMat = new RWXMaterial()
+    mgr.addRWXMaterial(rwxMat)
+    const pack = mgr.getThreeMaterialPack(rwxMat.getMatSignature())!
+    const matDispose = vi.spyOn(pack.threeMat, 'dispose')
+
+    const tex = new Texture()
+    const texDispose = vi.spyOn(tex, 'dispose')
+    mgr.textureMap.set('tex_a', Promise.resolve(tex))
+
+    mgr.clear()
+    await Promise.resolve()
+
+    expect(matDispose).toHaveBeenCalledTimes(1)
+    expect(texDispose).toHaveBeenCalledTimes(1)
+    expect(mgr.threeMaterialMap.size).toBe(0)
+    expect(mgr.textureMap.size).toBe(0)
+  })
 })
