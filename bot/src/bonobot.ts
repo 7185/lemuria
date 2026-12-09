@@ -76,7 +76,7 @@ class Bonobot extends Bot {
   async on_msg(userId: string, msg: string): Promise<void> {
     const user = this.userlist[userId]
     console.log(
-      `[${new Date().toISOString()}] <${user ? user.name : msg}> ${msg}`
+      `[${new Date().toISOString()}] <${user ? user.name : userId}> ${msg}`
     )
 
     if (user?.name === this.name) {

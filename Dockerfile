@@ -26,7 +26,7 @@ RUN python -m venv /venv && \
     chown nobody: -R /root /backend
 CMD ["hypercorn", "--config", "hypercorn.toml", "app:app"]
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-  CMD ["python", "-c", "import sys,urllib.request; sys.exit(0) if urllib.request.urlopen('http://localhost:8000/readyz').status==200 else sys.exit(1)"]
+  CMD ["python", "-c", "import sys,urllib.request; sys.exit(0) if urllib.request.urlopen('http://localhost:8080/readyz').status==200 else sys.exit(1)"]
 VOLUME ["/app.db"]
 USER nobody
 

@@ -135,9 +135,9 @@ class Bot(User):
         await self.send({'type': 'pos', 'data': {'pos': {'x': round(self.x, 2),
                                                          'y': round(self.y, 2),
                                                          'z': round(self.z, 2)},
-                                                 'ori': {'x': round(self.roll),
-                                                         'y': round(self.yaw),
-                                                         'z': round(self.pitch)},
+                                                 'ori': {'x': round(self.roll, 2),
+                                                         'y': round(self.yaw, 2),
+                                                         'z': round(self.pitch, 2)},
                                                  'state': self.state,
                                                  'gesture': self.gesture}})
 
@@ -146,19 +146,21 @@ class Bot(User):
         await self.send({'type': 'avatar', 'data': self.avatar})
 
     async def reader(self, websocket):
-        async for message_raw in websocket:
-            try:
-                msg = json.loads(message_raw)
-                await self._process_msg(msg)
-            except websockets.exceptions.ConnectionClosed:
-                break
-            except Exception as err:
-                print(f'Error handling WebSocket message: {err}')
+        try:
+            async for message_raw in websocket:
+                try:
+                    msg = json.loads(message_raw)
+                    await self._process_msg(msg)
+                except Exception as err:
+                    print(f'Error handling WebSocket message: {err}')
+        except websockets.exceptions.ConnectionClosed:
+            pass
 
     async def login(self) -> None:
         async with httpx.AsyncClient() as client:
             rlogin = await client.post(f'{self.web_url}/auth/',
                                  json={'login': self.name, 'password': 'password'})
+            rlogin.raise_for_status()
             self.cookiejar = {
                 AUTH_COOKIE: get_cookie_from_response(rlogin, AUTH_COOKIE)
             }
@@ -183,14 +185,15 @@ class Bot(User):
             self.ws = websocket
             self.log('@ Connected')
             self.connected = True
-            await self._callback('on_connected')
-
-            reader_task = asyncio.create_task(self.reader(websocket))
-            await reader_task
-
-            self.connected = False
-            self.log('@ Disconnected')
-            await self._callback('on_disconnected')
+            try:
+                await self._callback('on_connected')
+                reader_task = asyncio.create_task(self.reader(websocket))
+                await reader_task
+            finally:
+                self.connected = False
+                self.ws = None
+                self.log('@ Disconnected')
+                await self._callback('on_disconnected')
 
     def run(self) -> None:
         asyncio.run(self.connect())

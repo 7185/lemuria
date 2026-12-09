@@ -15,6 +15,7 @@ class Bonobot(Bot):
         self.following = None
         self.move_speed = 1
         self.current_move_thread = 0
+        self._move_task = None
         self.logging_enabled = False
 
     async def move(self, dest_x: float, dest_z: float) -> None:
@@ -90,7 +91,12 @@ class Bonobot(Bot):
             else:
                 await self.send_msg("Coming...")
                 self.current_move_thread += 1
-                asyncio.create_task(self.move(user.x, user.z))
+                self._move_task = asyncio.create_task(self.move(user.x, user.z))
+                self._move_task.add_done_callback(
+                    lambda t: print(f'Move error: {t.exception()}')
+                    if not t.cancelled() and t.exception()
+                    else None
+                )
         elif command == "!whereami":
             if user is None:
                 await self.send_msg("Sorry, I don't know who you are.")

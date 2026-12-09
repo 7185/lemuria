@@ -212,9 +212,9 @@ class Bot extends User {
           z: Number(this.z.toFixed(2))
         },
         ori: {
-          x: Math.round(this.roll),
-          y: Math.round(this.yaw),
-          z: Math.round(this.pitch)
+          x: Number(this.roll.toFixed(2)),
+          y: Number(this.yaw.toFixed(2)),
+          z: Number(this.pitch.toFixed(2))
         },
         state: this.state,
         gesture: this.gesture
@@ -280,6 +280,9 @@ class Bot extends User {
 
   async connect(): Promise<void> {
     await this.login()
+    if (!this.cookiejar[AUTH_COOKIE]) {
+      return
+    }
     await this.getWorldList()
 
     this.ws = new WebSocket(this.wsUrl, {
