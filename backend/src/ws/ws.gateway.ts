@@ -9,6 +9,7 @@ import {
 import {noop, timer} from 'rxjs'
 import {WebSocket} from 'ws'
 import {config} from '../app.config.js'
+import {AuthService} from '../auth/auth.service.js'
 import {User} from '../user/user.js'
 import {UserService} from '../user/user.service.js'
 
@@ -39,10 +40,13 @@ export class WsGateway
 {
   private readonly logger = new Logger(WsGateway.name)
 
-  constructor(private readonly userSvc: UserService) {}
+  constructor(
+    private readonly authSvc: AuthService,
+    private readonly userSvc: UserService
+  ) {}
 
   handleConnection(client: WebSocket, request: IncomingMessage) {
-    const user = this.userSvc.getUserFromAccessCookie(
+    const user = this.authSvc.getUserFromAccessCookie(
       request.headers.cookie ?? ''
     )
     client.on('error', (err) => {

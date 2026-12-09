@@ -120,11 +120,10 @@ export class ProxyService {
           'application/octet-stream'
       }
     } catch (err) {
-      if (err instanceof HttpException) {
-        throw err
-      }
-      if (err instanceof Error && err.cause instanceof HttpException) {
-        throw err.cause
+      for (let cur: unknown = err; cur instanceof Error; cur = cur.cause) {
+        if (cur instanceof HttpException) {
+          throw cur
+        }
       }
       if (err instanceof Error && err.message.includes('maxContentLength')) {
         throw new PayloadTooLargeException(

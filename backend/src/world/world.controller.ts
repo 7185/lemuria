@@ -2,16 +2,17 @@ import {
   BadRequestException,
   Controller,
   Get,
-  Headers,
   NotFoundException,
   Param,
-  Query,
-  UnauthorizedException
+  Query
 } from '@nestjs/common'
+import type {User} from '../user/user.js'
+import {AuthRequired, CurrentUser} from '../auth/auth.guard.js'
 import {UserService} from '../user/user.service.js'
 import {WorldService} from './world.service.js'
 
 @Controller('/api/v1/world')
+@AuthRequired()
 export class WorldController {
   constructor(
     private readonly userService: UserService,
@@ -32,11 +33,7 @@ export class WorldController {
   }
 
   @Get(':id')
-  async worldGet(@Headers('cookie') cookie: string, @Param('id') id: string) {
-    const user = this.userService.getUserFromAccessCookie(cookie)
-    if (!user.id) {
-      throw new UnauthorizedException()
-    }
+  async worldGet(@CurrentUser() user: User, @Param('id') id: string) {
     const worldId = this.parseWorldId(id)
     const world = await this.worldService.getWorld(worldId)
     if (world.id == null) {

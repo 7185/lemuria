@@ -1,5 +1,4 @@
 import {Injectable, Logger} from '@nestjs/common'
-import {JwtService} from '@nestjs/jwt'
 import {randomUUID} from 'crypto'
 import {WebSocket} from 'ws'
 import {config} from '../app.config.js'
@@ -10,12 +9,6 @@ import {User} from './user.js'
 export class UserService {
   authorizedUsers = new Set<User>()
   private readonly logger = new Logger(UserService.name)
-  private cookieAccessRegex = new RegExp(`${config.cookie.accessName}=([^;]+)`)
-  private cookieRefreshRegex = new RegExp(
-    `${config.cookie.refreshName}=([^;]+)`
-  )
-
-  constructor(private readonly jwtService: JwtService) {}
 
   login(username: string) {
     this.purgeExpiredSessions()
@@ -58,14 +51,6 @@ export class UserService {
       }
     }
     return new User()
-  }
-
-  getUserFromAccessCookie(cookie: string) {
-    return this.getUserFromCookie(cookie, this.cookieAccessRegex, 'access')
-  }
-
-  getUserFromRefreshCookie(cookie: string) {
-    return this.getUserFromCookie(cookie, this.cookieRefreshRegex, 'refresh')
   }
 
   broadcast(message: Message) {
@@ -138,29 +123,5 @@ export class UserService {
         this.authorizedUsers.delete(user)
       }
     }
-  }
-
-  private getUserFromCookie(
-    cookie: string,
-    regex: RegExp,
-    expectedType: 'access' | 'refresh'
-  ) {
-    const authCookie = regex?.exec(cookie)
-    if (authCookie) {
-      try {
-        const payload = this.jwtService.verify(authCookie[1])
-        if (payload['type'] !== expectedType) {
-          return new User()
-        }
-        const user = this.getUser(payload['id'])
-        if (user.id != null) {
-          user.lastSeen = Date.now()
-        }
-        return user
-      } catch (_) {
-        return new User()
-      }
-    }
-    return new User()
   }
 }

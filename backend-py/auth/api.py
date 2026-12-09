@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""User API routes"""
+"""Auth API routes"""
 
 import asyncio
 import time
@@ -43,20 +43,12 @@ async def auth_login():
 @api_auth.delete('/')
 async def auth_logout():
     """User logout"""
-    for cookie_key, expected_type in (
-        ('JWT_ACCESS_COOKIE_NAME', 'access'),
-        ('JWT_REFRESH_COOKIE_NAME', 'refresh'),
-    ):
-        token = request.cookies.get(current_app.config[cookie_key])
-        if not token:
-            continue
+    token = request.cookies.get(current_app.config['JWT_ACCESS_COOKIE_NAME'])
+    if token:
         try:
             decoded = decode_token(token)
-            if decoded.get('type') != expected_type:
-                continue
-            if curr_user := User.get(decoded.get('identity')):
+            if decoded.get('type') == 'access' and (curr_user := User.get(decoded.get('identity'))):
                 await curr_user.disconnect()
-                break
         except Exception:
             pass
     resp = jsonify({})
@@ -67,9 +59,7 @@ async def auth_logout():
 @jwt_required
 async def auth_session():
     """User session"""
-    if curr_user := next(
-        (user for user in authorized_users if user.auth_id == get_jwt_identity()),
-    None):
+    if curr_user := User.get(get_jwt_identity()):
         curr_user.last_seen = time.time()
         return {'id': curr_user.auth_id, 'name': await curr_user.name}, 200
     return {}, 401
@@ -78,9 +68,7 @@ async def auth_session():
 @jwt_refresh_token_required
 async def auth_renew():
     """User token renewal"""
-    if curr_user := next(
-        (user for user in authorized_users if user.auth_id == get_jwt_identity()),
-    None):
+    if curr_user := User.get(get_jwt_identity()):
         curr_user.last_seen = time.time()
         access_token = create_access_token(identity=curr_user.auth_id)
         resp = jsonify({'id': curr_user.auth_id, 'name': await curr_user.name})

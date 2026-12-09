@@ -10,10 +10,10 @@ import tomllib
 from cachelib import SimpleCache
 from quart import Quart, render_template, websocket, request, send_from_directory
 from quart_jwt_extended import JWTManager, decode_token
+from auth.api import api_auth
 from db import db
 from health.api import api_health
 from proxy.api import api_proxy
-from user.api import api_auth
 from user.model import authorized_users, broadcast, broadcast_userlist
 from world.api import api_world
 from utils.ws import sending, receiving
@@ -57,20 +57,20 @@ async def wsocket():
     token = websocket.cookies.get(config['JWT_ACCESS_COOKIE_NAME'])
 
     if token is None:
-        await websocket.close(code=400, reason='Missing JWT')
+        await websocket.close(code=1008, reason='Missing JWT')
         return
     try:
         data = decode_token(token)
     except Exception:
-        await websocket.close(code=401, reason='Invalid JWT')
+        await websocket.close(code=1008, reason='Invalid JWT')
         return
     if data.get('type') != 'access':
-        await websocket.close(code=401, reason='Invalid JWT type')
+        await websocket.close(code=1008, reason='Invalid JWT type')
         return
 
     user = next((user for user in authorized_users if user.auth_id == data['identity']), None)
     if user is None:
-        await websocket.close(code=401, reason='Unknown user')
+        await websocket.close(code=1008, reason='Unknown user')
         return
     user.last_seen = time.time()
     current_ws = websocket._get_current_object()

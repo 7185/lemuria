@@ -209,4 +209,18 @@ describe('ProxyService', () => {
       expect(cacheStore.has('U-https://example.com/transient.jpg')).toBe(false)
     })
   })
+
+  it('should unwrap nested HttpException causes on blocked redirects without caching failure', async () => {
+    const blocked = new ForbiddenException('Private address blocked')
+    const redirectErr = new Error('Redirect failed', {cause: blocked})
+    const axiosErr = new Error('Axios error', {cause: redirectErr})
+    mockHttpService.get.mockReturnValueOnce(throwError(() => axiosErr))
+
+    await expect(
+      service.proxify('https://example.com/redirect-to-internal')
+    ).rejects.toThrow(ForbiddenException)
+    expect(cacheStore.has('E-https://example.com/redirect-to-internal')).toBe(
+      false
+    )
+  })
 })

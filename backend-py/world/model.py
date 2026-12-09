@@ -68,8 +68,8 @@ class World:
         if world is not None and world['data'] is not None:
             world_data = json.loads(world['data'])
             self._name = world['name']
-            self._welcome = world_data['welcome']
-            self._path = world_data['path']
+            self._welcome = world_data.get('welcome', self._welcome)
+            self._path = world_data.get('path', self._path)
             self._entry = world_data.get('entry', self._entry)
             self._light.update(world_data.get('light', {}))
             sky_data = world_data.get('sky', {})

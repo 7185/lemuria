@@ -113,7 +113,7 @@ async def load_elevdump(file_path):
     async with aiofiles.open(file_path, 'r', encoding='windows-1252') as file:
         async for line in file:
             parts = line.split()
-            if parts[0] == 'elevdump':
+            if not parts or parts[0] == 'elevdump' or len(parts) < 7:
                 continue
             yield [
                 int(parts[0]), int(parts[1]), int(parts[2]), int(parts[3]), int(parts[4]),
@@ -183,13 +183,18 @@ async def save_propdump(world_name, file):
     async with aiofiles.open(file, 'w', encoding='windows-1252') as f:
         await f.write('propdump version 3\r\n')
         rows = await db.fetchall(
-            'SELECT uid, date, x, y, z, ya, pi, ro, LENGTH(name), coalesce(length(desc), 0), '
-            "coalesce(length(act), 0), name || coalesce(desc, '') || coalesce(act, '') "
+            'SELECT uid, date, x, y, z, ya, pi, ro, name, desc, act '
             'FROM prop WHERE wid = (SELECT id FROM world WHERE LOWER(name) = ?)',
             (world_name.lower(),)
         )
-        for prop in rows:
-            await f.write(f"{' '.join(str(v) for v in tuple(prop))}\r\n")
+        for p in rows:
+            desc = (p['desc'] or '').replace('\r\n', '\x80\x7f').replace('\n', '\x7f')
+            act = (p['act'] or '').replace('\r\n', '\x80\x7f').replace('\n', '\x7f')
+            name = p['name'] or ''
+            await f.write(
+                f"{p['uid']} {p['date']} {p['x']} {p['y']} {p['z']} {p['ya']} {p['pi']} {p['ro']} "
+                f"{len(name)} {len(p['desc'] or '')} {len(p['act'] or '')} {name}{desc}{act}\r\n"
+            )
 
 
 @db_required
@@ -207,7 +212,9 @@ async def save_atdump(world_name, file):
     reverse_world_attr = {value: key for key, value in world_attr.items()}
 
     lines = [
-        (reverse_world_attr.get(key), value) for key, value in _flatten_dict(attr_dict).items()
+        (num, value)
+        for key, value in _flatten_dict(attr_dict).items()
+        if (num := reverse_world_attr.get(key)) is not None
     ]
     # Sort the lines based on the numeric keys
     lines.sort(key=lambda x: x[0])

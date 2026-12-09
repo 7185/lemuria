@@ -3,7 +3,7 @@
 
 from quart import request, Blueprint, current_app
 from quart_jwt_extended import get_jwt_identity, jwt_required
-from user.model import authorized_users
+from user.model import User, authorized_users
 from world.model import World
 
 api_world = Blueprint('api_world', __name__, url_prefix='/api/v1/world')
@@ -19,6 +19,8 @@ def _parse_int(value, default=None):
 @jwt_required
 async def before_request():
     """Before request"""
+    if User.get(get_jwt_identity()) is None:
+        return {}, 401
 
 @api_world.get('/')
 async def world_list():

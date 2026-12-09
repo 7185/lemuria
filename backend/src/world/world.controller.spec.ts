@@ -1,10 +1,7 @@
 import {CACHE_MANAGER} from '@nestjs/cache-manager'
-import {
-  BadRequestException,
-  NotFoundException,
-  UnauthorizedException
-} from '@nestjs/common'
+import {BadRequestException, NotFoundException} from '@nestjs/common'
 import {Test, TestingModule} from '@nestjs/testing'
+import {AuthModule} from '../auth/auth.module.js'
 import {DbService} from '../db/db.service.js'
 import {prop, world} from '../db/schema.js'
 import {User} from '../user/user.js'
@@ -15,7 +12,7 @@ import {WorldService} from './world.service.js'
 
 describe(WorldController.name, () => {
   let controller: WorldController
-  let offlineController: WorldController
+  const authUser = new User({id: 'dummy'})
 
   beforeAll(async () => {
     const mockDb = {
@@ -72,7 +69,7 @@ describe(WorldController.name, () => {
       broadcastUserlist: () => Promise.resolve()
     }
     const module: TestingModule = await Test.createTestingModule({
-      imports: [UserModule],
+      imports: [UserModule, AuthModule],
       controllers: [WorldController],
       providers: [
         WorldService,
@@ -90,27 +87,6 @@ describe(WorldController.name, () => {
       .compile()
 
     controller = module.get<WorldController>(WorldController)
-
-    const mockUserWithNullId = {
-      getUserFromAccessCookie: () => new User({id: null})
-    }
-    const offlineModule: TestingModule = await Test.createTestingModule({
-      imports: [UserModule],
-      controllers: [WorldController],
-      providers: [
-        WorldService,
-        DbService,
-        {
-          provide: CACHE_MANAGER,
-          useValue: {get: () => null, set: () => vi.fn()}
-        }
-      ]
-    })
-      .overrideProvider(UserService)
-      .useValue(mockUserWithNullId)
-      .compile()
-
-    offlineController = offlineModule.get<WorldController>(WorldController)
   })
 
   it('should be defined', () => {
@@ -126,14 +102,8 @@ describe(WorldController.name, () => {
   })
 
   describe('worldGet', () => {
-    it('should return none', async () => {
-      await expect(offlineController.worldGet('cookie', '1')).rejects.toThrow(
-        UnauthorizedException
-      )
-    })
-
     it('should reject non-numeric world ids and unknown worlds', async () => {
-      await expect(controller.worldGet('cookie', 'abc')).rejects.toThrow(
+      await expect(controller.worldGet(authUser, 'abc')).rejects.toThrow(
         BadRequestException
       )
       await expect(controller.worldProps('abc', {})).rejects.toThrow(
@@ -146,14 +116,14 @@ describe(WorldController.name, () => {
       const getWorldSpy = vi
         .spyOn(controller['worldService'], 'getWorld')
         .mockResolvedValueOnce({id: null} as any)
-      await expect(controller.worldGet('cookie', '999')).rejects.toThrow(
+      await expect(controller.worldGet(authUser, '999')).rejects.toThrow(
         NotFoundException
       )
       getWorldSpy.mockRestore()
     })
 
     it('should return world 1', async () => {
-      expect(await controller.worldGet('cookie', '1')).toStrictEqual({
+      expect(await controller.worldGet(authUser, '1')).toStrictEqual({
         entry: '0N 0W',
         gravity: 1,
         id: 1,

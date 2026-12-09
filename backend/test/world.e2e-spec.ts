@@ -19,9 +19,20 @@ describe('AppController (e2e)', () => {
     await app.init()
   })
 
-  it('/api/v1/world (GET)', () => {
-    return request(app.getHttpServer())
+  it('/api/v1/world (GET) requires auth and returns worlds when logged in', async () => {
+    await request(app.getHttpServer())
       .get('/api/v1/world')
+      .expect(HttpStatus.UNAUTHORIZED)
+
+    const loginRes = await request(app.getHttpServer())
+      .post('/api/v1/auth')
+      .send({login: 'e2e'})
+      .expect(HttpStatus.OK)
+
+    const cookies = loginRes.headers['set-cookie']
+    await request(app.getHttpServer())
+      .get('/api/v1/world')
+      .set('Cookie', cookies)
       .expect(HttpStatus.OK)
   })
 })

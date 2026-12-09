@@ -2,6 +2,8 @@ import type {IncomingMessage} from 'http'
 import {Test, TestingModule} from '@nestjs/testing'
 import {WebSocket} from 'ws'
 import {config} from '../app.config.js'
+import {AuthModule} from '../auth/auth.module.js'
+import {AuthService} from '../auth/auth.service.js'
 import {User} from '../user/user.js'
 import {UserModule} from '../user/user.module.js'
 import {UserService} from '../user/user.service.js'
@@ -28,9 +30,11 @@ const createMockSocket = (readyState: number = WebSocket.OPEN) => {
 describe(WsGateway.name, () => {
   let gateway: WsGateway
   let validUser: User
+  let mockAuthService: {
+    getUserFromAccessCookie: ReturnType<typeof vi.fn>
+  }
   let mockUserService: {
     authorizedUsers: Set<User>
-    getUserFromAccessCookie: ReturnType<typeof vi.fn>
     broadcast: ReturnType<typeof vi.fn>
     broadcastUserlist: ReturnType<typeof vi.fn>
     sendPosition: ReturnType<typeof vi.fn>
@@ -41,19 +45,23 @@ describe(WsGateway.name, () => {
 
     validUser = new User({id: 'dummy', name: 'alice'})
 
-    mockUserService = {
-      authorizedUsers: new Set([validUser]),
+    mockAuthService = {
       getUserFromAccessCookie: vi.fn((cookie: string) =>
         cookie === 'valid_cookie' ? validUser : new User({})
-      ),
+      )
+    }
+    mockUserService = {
+      authorizedUsers: new Set([validUser]),
       broadcast: vi.fn(),
       broadcastUserlist: vi.fn(),
       sendPosition: vi.fn()
     }
     const module: TestingModule = await Test.createTestingModule({
-      imports: [UserModule],
+      imports: [UserModule, AuthModule],
       providers: [WsGateway]
     })
+      .overrideProvider(AuthService)
+      .useValue(mockAuthService)
       .overrideProvider(UserService)
       .useValue(mockUserService)
       .compile()

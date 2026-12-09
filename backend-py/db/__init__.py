@@ -3,6 +3,7 @@
 Utility functions for working with a SQLite database using aiosqlite
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 from functools import wraps
 import os
@@ -68,6 +69,7 @@ class Database:
 
     def __init__(self):
         self._conn: aiosqlite.Connection | None = None
+        self._connect_lock: asyncio.Lock | None = None
 
     def is_connected(self) -> bool:
         return self._conn is not None
@@ -75,10 +77,16 @@ class Database:
     async def connect(self, db_path: str | None = None):
         if self._conn is not None:
             return
-        path = db_path if db_path is not None else get_db_path()
-        self._conn = await aiosqlite.connect(path)
-        self._conn.row_factory = aiosqlite.Row
-        await self._conn.execute('PRAGMA foreign_keys = ON')
+        if self._connect_lock is None:
+            self._connect_lock = asyncio.Lock()
+        async with self._connect_lock:
+            if self._conn is not None:
+                return
+            path = db_path if db_path is not None else get_db_path()
+            conn = await aiosqlite.connect(path)
+            conn.row_factory = aiosqlite.Row
+            await conn.execute('PRAGMA foreign_keys = ON')
+            self._conn = conn
 
     async def close(self):
         if self._conn is not None:

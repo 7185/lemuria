@@ -189,8 +189,10 @@ async function* loadElevdump(
     crlfDelay: Infinity
   })
   for await (const line of lines) {
-    const parts = line.split(' ')
-    if (parts[0] === 'elevdump') continue
+    const trimmed = line.trim()
+    if (!trimmed) continue
+    const parts = trimmed.split(/\s+/)
+    if (parts[0] === 'elevdump' || parts.length < 7) continue
     yield [
       parseInt(parts[0]),
       parseInt(parts[1]),
@@ -329,7 +331,7 @@ export const importWorld = async (
   let [foundWorld] = await db
     .select()
     .from(world)
-    .where(sql`LOWER(${world.name}) = ${worldName.toLowerCase()}`)
+    .where(sql`LOWER(${world.name}) = ${attrDict.name.toLowerCase()}`)
     .limit(1)
 
   if (foundWorld) {
