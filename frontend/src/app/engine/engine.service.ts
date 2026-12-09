@@ -292,8 +292,9 @@ export class EngineService {
     this.lastPointedProp = null
     this.pointerDirty = true
     // Children is a dynamic iterable, we need a copy to get all of them
-    for (const prop of [...this.objectsNode.children]) {
-      this.removeObject(prop as Group)
+    for (const chunk of [...this.objectsNode.children]) {
+      this.removeObject(chunk as Group)
+      ;((chunk as LOD).levels[0]?.object as Group)?.clear()
     }
     this.chunkLODMap.clear()
     this.sprites.clear()

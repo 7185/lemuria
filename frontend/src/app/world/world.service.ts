@@ -291,7 +291,11 @@ export class WorldService {
     // other avatars
     this.uAvatarListener = this.userSvc.avatarChanged.subscribe((u) => {
       const user = this.engineSvc.users().find((o) => o.name === u.id)
-      const avatarId = u.avatar >= this.avatarList.length ? 0 : u.avatar
+      if (!user || this.avatarList.length === 0) {
+        return
+      }
+      const avatarId =
+        u.avatar >= 0 && u.avatar < this.avatarList.length ? u.avatar : 0
       const avatarEntry = this.avatarList[avatarId]
       const animationManager: Promise<AvatarAnimationManager> =
         this.anmSvc.getAvatarAnimationManager(
@@ -754,6 +758,12 @@ export class WorldService {
     this.cancelChunkLoading()
     if (this.propSvc.path() && this.propSvc.path() !== world.path) {
       Cache.clear()
+    }
+    this.ownAvatar.set(null)
+    this.engineSvc.avatar.clear()
+    delete this.engineSvc.avatar.userData.animationPlayer
+    for (const user of [...this.engineSvc.users()]) {
+      this.engineSvc.removeUser(user)
     }
     this.propSvc.path.set(world.path)
     this.worldId.set(world.id)

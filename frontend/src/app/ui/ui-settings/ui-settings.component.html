@@ -15,9 +15,9 @@
     <mat-label>{{ t('maxFps') }}</mat-label>
     <input
       matInput
-      type="text"
-      minlength="1"
-      pattern="[0-9]*"
+      type="number"
+      min="1"
+      max="240"
       [(ngModel)]="maxFps"
     />
   </mat-form-field>
@@ -25,9 +25,9 @@
     <mat-label>{{ t('maxLights') }}</mat-label>
     <input
       matInput
-      type="text"
-      minlength="1"
-      pattern="[0-9]*"
+      type="number"
+      min="0"
+      max="32"
       [(ngModel)]="maxLights"
     />
   </mat-form-field>

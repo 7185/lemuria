@@ -1,4 +1,4 @@
-import {computed, inject, Service} from '@angular/core'
+import {effect, inject, Service} from '@angular/core'
 import parseSequence, {FileType, getJointTag} from 'aw-sequence-parser'
 import * as fflate from 'fflate'
 import {Quaternion, Vector3} from 'three'
@@ -86,11 +86,11 @@ export class AvatarAnimationService {
   private readonly engineSvc = inject(EngineService)
   private readonly propSvc = inject(PropService)
 
-  private frameRate = computed(() => {
-    const newFrameRate = this.engineSvc.maxFps()
-    this.handleFrameRateChange(newFrameRate)
-    return newFrameRate
-  })
+  constructor() {
+    effect(() => {
+      this.handleFrameRateChange(this.engineSvc.maxFps())
+    })
+  }
 
   async loadSequence(name: string, uri: string) {
     if (this.sequences.has(name)) {
@@ -139,8 +139,8 @@ export class AvatarAnimationService {
     /* Update existing sequences */
     for (const entry of this.sequences) {
       const seq = await entry[1]
-      if (seq.frameRate > frameRate) {
-        return
+      if (!seq?.original || seq.frameRate >= frameRate) {
+        continue
       }
 
       const newSeq = this.interpolate(this.toThree(seq.original))
@@ -241,8 +241,9 @@ export class AvatarAnimationService {
 
   private interpolate(sequence: ThreeSequence): ThreeSequence {
     // Upscale if needed
-    if (sequence.frameRate < this.frameRate()) {
-      const ratio = this.frameRate() / sequence.frameRate
+    const targetFrameRate = this.engineSvc.maxFps()
+    if (sequence.frameRate < targetFrameRate) {
+      const ratio = targetFrameRate / sequence.frameRate
       const threeFrames = Array.from(
         {length: Math.floor(sequence.frames.length * ratio)},
         () => ({joints: {}, location: new Vector3()})
@@ -255,7 +256,7 @@ export class AvatarAnimationService {
         threeFrames[id] = sequence.frames[sequence.keyFrameIDs[index]]
       })
 
-      sequence.frameRate = this.frameRate()
+      sequence.frameRate = targetFrameRate
       sequence.frames = threeFrames
       sequence.keyFrameIDs = keyFrameIDs
     }

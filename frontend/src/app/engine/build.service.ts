@@ -1,4 +1,4 @@
-import type {BufferAttribute, Material, Object3D} from 'three'
+import type {BufferAttribute, Material, Object3D, Texture} from 'three'
 import {computed, inject, Service, signal} from '@angular/core'
 import {firstValueFrom, Subject} from 'rxjs'
 import {
@@ -439,8 +439,10 @@ export class BuildService {
         rotOrig: savedUserData.rotOrig?.clone()
       }
       clone.traverse((child: Object3D) => {
-        if (child instanceof Mesh && Array.isArray(child.material)) {
-          child.material = [...child.material]
+        if (child instanceof Mesh || child instanceof LineSegments) {
+          child.material = Array.isArray(child.material)
+            ? child.material.map((m) => this.cloneOwnedMaterial(m))
+            : this.cloneOwnedMaterial(child.material)
         }
       })
       return clone
@@ -450,6 +452,20 @@ export class BuildService {
         orig.add(corona)
       }
     }
+  }
+
+  private cloneOwnedMaterial<T extends Material>(material: T): T {
+    if (material?.userData?.owned !== true) {
+      return material
+    }
+    const cloned = material.clone()
+    cloned.userData = {...material.userData}
+    const m = cloned as T & {map?: Texture | null}
+    if (m.map != null) {
+      m.map = m.map.clone()
+      m.map.needsUpdate = true
+    }
+    return cloned
   }
 
   private copyProps(props: Group[], dx: number, dz: number) {

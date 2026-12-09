@@ -63,10 +63,12 @@ export const disposeMaterial = (material: Material, ownedOnly = false) => {
     specularMap?: {dispose(): void} | null
     normalMap?: {dispose(): void} | null
   }
-  m.alphaMap?.dispose()
-  m.specularMap?.dispose()
   m.map?.dispose()
-  m.normalMap?.dispose()
+  if (!ownedOnly) {
+    m.alphaMap?.dispose()
+    m.specularMap?.dispose()
+    m.normalMap?.dispose()
+  }
   material.dispose()
 }
 

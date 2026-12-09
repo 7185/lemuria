@@ -676,6 +676,21 @@ export class PropActionService {
     }
   }
 
+  private cloneRwxMaterial(prev: MeshPhongMaterial, map: Texture) {
+    const mat = prev.clone()
+    // Rebuild userData like the loader
+    mat.userData = {
+      owned: true,
+      collision: prev.userData.collision,
+      ratio: prev.userData.ratio,
+      rwx: {material: prev.userData.rwx.material}
+    }
+    mat.color = new Color(1, 1, 1)
+    mat.map = map
+    mat.needsUpdate = true
+    return mat
+  }
+
   /**
    * Applies a picture texture to a prop
    * @param prop Prop
@@ -686,53 +701,44 @@ export class PropActionService {
     picture.colorSpace = SRGBColorSpace
     picture.wrapS = picture.wrapT = RepeatWrapping
     picture.needsUpdate = true
+    const {width, height} = bitmap
+    const isAnimated = height > width && height % width === 0
+
     prop.traverse((child: Object3D) => {
-      if (
-        child instanceof Mesh &&
-        Object.keys(child.userData.taggedMaterials).length
-      ) {
-        const newMaterials = [...child.material]
-        for (const i of child.userData.taggedMaterials[PICTURE_TAG]) {
-          if (child.material[i].userData.rwx?.material != null) {
-            newMaterials[i] = child.material[i].clone()
-            // Rebuild userData like the loader
-            newMaterials[i].userData = {
-              owned: true,
-              collision: child.material[i].userData.collision,
-              ratio: child.material[i].userData.ratio,
-              rwx: {
-                material: child.material[i].userData.rwx.material
-              }
-            }
-            newMaterials[i].color = new Color(1, 1, 1)
-            newMaterials[i].map = picture
-            const {width, height} = bitmap
-            if (height > width && height % width === 0) {
-              // Animated picture
-              const yTiles = height / width
-              const yHeight = width / height
-              newMaterials[i].userData.rwx.animation = {
-                yTiles,
-                yHeight,
-                step: 0
-              }
-              picture.offset.y = 1 - yHeight
-              picture.repeat.set(1, yHeight)
-              this.propSvc.animatedPictures.push(newMaterials[i])
-            }
-            newMaterials[i].needsUpdate = true
-          }
-          const animIdx = this.propSvc.animatedPictures.indexOf(
-            child.material[i]
-          )
-          if (animIdx !== -1) {
-            this.propSvc.animatedPictures.splice(animIdx, 1)
-          }
-          disposeMaterial(child.material[i], true)
-        }
-        child.material = newMaterials
-        child.material.needsUpdate = true
+      if (!(child instanceof Mesh)) {
+        return
       }
+      const indices = child.userData.taggedMaterials?.[PICTURE_TAG]
+      if (!indices?.length) {
+        return
+      }
+      const newMaterials = [...child.material]
+      for (const i of indices) {
+        const prev = child.material[i]
+        if (prev.userData.rwx?.material == null) {
+          continue
+        }
+        const mat = this.cloneRwxMaterial(prev, picture)
+        if (isAnimated) {
+          const yHeight = width / height
+          mat.userData.rwx.animation = {
+            yTiles: height / width,
+            yHeight,
+            step: 0
+          }
+          picture.offset.y = 1 - yHeight
+          picture.repeat.set(1, yHeight)
+          this.propSvc.animatedPictures.push(mat)
+        }
+        const animIdx = this.propSvc.animatedPictures.indexOf(prev)
+        if (animIdx !== -1) {
+          this.propSvc.animatedPictures.splice(animIdx, 1)
+        }
+        disposeMaterial(prev, true)
+        newMaterials[i] = mat
+      }
+      child.material = newMaterials
+      child.material.needsUpdate = true
     })
   }
 
@@ -751,43 +757,37 @@ export class PropActionService {
     bcolor ??= {r: 0, g: 0, b: 255}
 
     prop.traverse(async (child: Object3D) => {
-      if (
-        child instanceof Mesh &&
-        Object.keys(child.userData.taggedMaterials).length
-      ) {
-        const newMaterials = [...child.material]
-        for (const i of child.userData.taggedMaterials[SIGN_TAG]) {
-          if (child.material[i].userData.rwx?.material != null) {
-            newMaterials[i] = child.material[i].clone()
-            // Rebuild userData like the loader
-            newMaterials[i].userData = {
-              owned: true,
-              collision: child.material[i].userData.collision,
-              ratio: child.material[i].userData.ratio,
-              rwx: {
-                material: child.material[i].userData.rwx.material
-              }
-            }
-            try {
-              const bitmap = await this.workerSvc.textCanvas(
-                text,
-                color,
-                bcolor,
-                newMaterials[i].userData.ratio
-              )
-              newMaterials[i].color = new Color(1, 1, 1)
-              newMaterials[i].map = new Texture(bitmap)
-              newMaterials[i].map.colorSpace = SRGBColorSpace
-              newMaterials[i].map.needsUpdate = true
-            } catch (error) {
-              console.error('Error in textCanvas:', error)
-            }
-          }
-          disposeMaterial(child.material[i], true)
-        }
-        child.material = newMaterials
-        child.material.needsUpdate = true
+      if (!(child instanceof Mesh)) {
+        return
       }
+      const indices = child.userData.taggedMaterials?.[SIGN_TAG]
+      if (!indices?.length) {
+        return
+      }
+      const newMaterials = [...child.material]
+      for (const i of indices) {
+        const prev = child.material[i]
+        if (prev.userData.rwx?.material == null) {
+          continue
+        }
+        try {
+          const bitmap = await this.workerSvc.textCanvas(
+            text,
+            color,
+            bcolor,
+            prev.userData.ratio
+          )
+          const map = new Texture(bitmap)
+          map.colorSpace = SRGBColorSpace
+          map.needsUpdate = true
+          newMaterials[i] = this.cloneRwxMaterial(prev, map)
+          disposeMaterial(prev, true)
+        } catch (error) {
+          console.error('Error in textCanvas:', error)
+        }
+      }
+      child.material = newMaterials
+      child.material.needsUpdate = true
     })
   }
 

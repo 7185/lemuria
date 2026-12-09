@@ -83,8 +83,20 @@ export class UiSettingsComponent {
   }
 
   save() {
-    this.engineSvc.maxFps.set(this.maxFps)
-    this.lightingSvc.maxLights.set(this.maxLights)
+    const fps = Number(this.maxFps)
+    const hasLights =
+      this.maxLights != null && String(this.maxLights).trim() !== ''
+    const lights = hasLights ? Number(this.maxLights) : NaN
+    this.engineSvc.maxFps.set(
+      Number.isFinite(fps) && fps >= 1
+        ? Math.min(Math.round(fps), 240)
+        : this.engineSvc.maxFps()
+    )
+    this.lightingSvc.maxLights.set(
+      Number.isFinite(lights) && lights >= 0
+        ? Math.min(Math.round(lights), 32)
+        : this.lightingSvc.maxLights()
+    )
     this.settings.set('archivedMedia', this.archivedMedia() ?? false)
   }
 }
