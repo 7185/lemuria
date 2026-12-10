@@ -310,6 +310,8 @@ export class EngineService {
   clearScene() {
     this.clearObjects()
     this.remoteUsers.clear()
+    this.player.avatar.clear()
+    delete this.player.avatar.userData.animationPlayer
     this.camera?.removeFromParent()
     this.skySvc.group.removeFromParent()
     this.lightingSvc.group.removeFromParent()
@@ -426,6 +428,7 @@ export class EngineService {
       chunk.levels[0].distance = meters
       chunk.levels[1].distance = meters + 1
     }
+    this.updateLODs()
   }
 
   addWorldObject(obj: Object3D) {
@@ -667,6 +670,8 @@ export class EngineService {
     }
     if (group.userData.corona != null) {
       this.coronaObjects.add(group)
+    } else {
+      this.coronaObjects.delete(group)
     }
     const isAnimated =
       group.userData.animation?.rotate != null ||
@@ -679,9 +684,13 @@ export class EngineService {
     }
     if (group.userData.light != null) {
       this.litObjects.add(group)
+    } else {
+      this.litObjects.delete(group)
     }
     if (group.userData.sound != null) {
       this.sonicObjects.add(group)
+    } else {
+      this.sonicObjects.delete(group)
     }
     if (group.userData.bump != null) {
       this.bumpObjects.add(group)
@@ -937,7 +946,14 @@ export class EngineService {
           propBox = this.tmpPropBumpBox
         }
       }
-      if (this.tmpPlayerBumpBox.intersectsBox(propBox)) {
+      if (
+        this.tmpPlayerBumpBox.intersectsBox(propBox) &&
+        this.player.collider.intersectsProp(
+          this.tmpPlayerBumpBox,
+          this.player.moveDelta,
+          prop
+        )
+      ) {
         if (!this.bumpedObjects.has(prop)) {
           this.bumpedObjects.add(prop)
           this.triggerBump(prop)

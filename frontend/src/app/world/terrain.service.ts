@@ -28,6 +28,7 @@ import {EngineService} from '../engine/engine.service'
 import {InputSystemService} from '../engine/inputsystem.service'
 import {SettingsService} from '../settings/settings.service'
 import {TERRAIN_HOLE_FLAG, TERRAIN_PAGE_SIZE} from '../utils/constants'
+import {disposeMaterial} from '../utils/three'
 import {rgbToHex} from '../utils/utils'
 import {LightingService} from './lighting.service'
 import {PropService} from './prop.service'
@@ -113,6 +114,18 @@ export class TerrainService {
   setWater(water: WaterData | null = null, reset = false) {
     if ((!water?.enabled || reset) && this.water != null) {
       this.engineSvc.removeWorldObject(this.water)
+      this.waterTopGeom?.dispose()
+      this.waterBottomGeom?.dispose()
+      this.waterTopGeom = null
+      this.waterBottomGeom = null
+      for (const mat of [
+        ...this.waterTopMaterials,
+        ...this.waterBottomMaterials
+      ]) {
+        disposeMaterial(mat)
+      }
+      this.waterTopMaterials = []
+      this.waterBottomMaterials = []
       this.water = null
     }
     if (!water?.enabled) {
@@ -215,6 +228,7 @@ export class TerrainService {
         bitmap.width === 0 ||
         bitmap.height === 0
       ) {
+        bitmap?.close()
         return
       }
       material.map?.dispose()
@@ -233,9 +247,12 @@ export class TerrainService {
   }
 
   setTerrain(terrain: TerrainData | null = null) {
+    this.buildSvc.deselectCell()
     if (this.terrain != null) {
       this.engineSvc.removeWorldObject(this.terrain)
     }
+    this.terrainMaterials.forEach((mat) => disposeMaterial(mat))
+    this.terrainMaterials = []
     this.loadingPages.clear()
     if (!terrain?.enabled) {
       this.terrain = null
@@ -245,7 +262,6 @@ export class TerrainService {
     const terrainGroup = new Group()
     terrainGroup.name = 'terrain'
     this.terrain = terrainGroup
-    this.terrainMaterials = []
 
     const textureObservables: Observable<Texture | null>[] = []
 
@@ -277,6 +293,9 @@ export class TerrainService {
 
     forkJoin(textureObservables).subscribe((baseTextures) => {
       if (this.terrain !== terrainGroup) {
+        for (const tex of baseTextures) {
+          tex?.dispose()
+        }
         return
       }
       for (let i = 0; i < 4; i++) {

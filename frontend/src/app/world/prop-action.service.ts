@@ -1,6 +1,7 @@
 import type {Observable} from 'rxjs'
 import type {
   LineBasicMaterial,
+  Material,
   MeshPhongMaterial,
   Object3D,
   Vector3
@@ -186,16 +187,56 @@ export class PropActionService {
         delete prop.userData[trigger]
       }
     })
+    const resetVisible = Boolean(prop.userData.notVisible)
     prop.userData.notSolid = false
-    if (prop.userData.notVisible) {
-      prop.userData.notVisible = false
-      prop.traverse((child: Object3D) => {
-        if (child instanceof Mesh || child instanceof LineSegments) {
-          child.layers.set(0)
-        }
-      })
+    prop.userData.notVisible = false
+    prop.traverse((child: Object3D) => {
+      if (!(child instanceof Mesh || child instanceof LineSegments)) {
+        return
+      }
+      if (resetVisible) {
+        child.layers.set(0)
+      }
+      if (child.userData.origMaterial == null) {
+        return
+      }
+      const currentMats = Array.isArray(child.material)
+        ? child.material
+        : [child.material]
+      currentMats.forEach((m) => this.disposePropMaterial(m))
+      const orig = child.userData.origMaterial
+      child.material = Array.isArray(orig) ? [...orig] : orig
+      delete child.userData.origMaterial
+    })
+    const corona = prop.userData.coronaObj as Sprite | undefined
+    if (corona != null) {
+      corona.removeFromParent()
+      disposeMaterial(corona.material, true)
+      delete prop.userData.coronaObj
     }
     delete prop.userData.animation
+    delete prop.userData.corona
+    delete prop.userData.light
+    delete prop.userData.name
+    delete prop.userData.sound
+    delete prop.userData.texturing
+  }
+
+  private disposePropMaterial(mat: Material) {
+    const idx = this.propSvc.animatedPictures.indexOf(mat as MeshPhongMaterial)
+    if (idx !== -1) {
+      this.propSvc.animatedPictures.splice(idx, 1)
+    }
+    disposeMaterial(mat, true)
+  }
+
+  private saveOrigMaterial(child: Mesh | LineSegments) {
+    if (child.userData.origMaterial != null) {
+      return
+    }
+    child.userData.origMaterial = Array.isArray(child.material)
+      ? [...child.material]
+      : child.material
   }
 
   /**
@@ -477,24 +518,16 @@ export class PropActionService {
     }
     if (action.picture != null) {
       this.applyCommand(prop, action.picture, (target: Group, command) => {
-        if (target.userData.texturing) {
-          target.userData.texturing.subscribe(() =>
-            this.makePicture(target, command.url)
-          )
-        } else {
+        ;(target.userData.texturing ?? of(null)).subscribe(() =>
           this.makePicture(target, command.url)
-        }
+        )
       })
     }
     if (action.sign != null) {
       this.applyCommand(prop, action.sign, (target: Group, command) => {
-        if (target.userData.texturing) {
-          target.userData.texturing.subscribe(() =>
-            this.makeSign(target, command.text, command.color, command.bcolor)
-          )
-        } else {
+        ;(target.userData.texturing ?? of(null)).subscribe(() =>
           this.makeSign(target, command.text, command.color, command.bcolor)
-        }
+        )
       })
     }
     if (action.noise != null) {
@@ -691,12 +724,54 @@ export class PropActionService {
     return mat
   }
 
+  private replaceTaggedMaterials(
+    prop: Group,
+    tag: number,
+    buildMaterial: (
+      prev: MeshPhongMaterial
+    ) => MeshPhongMaterial | null | Promise<MeshPhongMaterial | null>
+  ) {
+    prop.traverse(async (child: Object3D) => {
+      if (!(child instanceof Mesh)) {
+        return
+      }
+      const indices = child.userData.taggedMaterials?.[tag]
+      if (!indices?.length) {
+        return
+      }
+      this.saveOrigMaterial(child)
+      const newMaterials = [...child.material]
+      for (const i of indices) {
+        const prev = child.material[i]
+        if (prev.userData.rwx?.material == null) {
+          continue
+        }
+        const mat = await buildMaterial(prev)
+        if (mat == null) {
+          continue
+        }
+        if (prop.parent == null) {
+          this.disposePropMaterial(mat)
+          return
+        }
+        this.disposePropMaterial(prev)
+        newMaterials[i] = mat
+      }
+      child.material = newMaterials
+      child.material.needsUpdate = true
+    })
+  }
+
   /**
    * Applies a picture texture to a prop
    * @param prop Prop
    * @param bitmap Image
    */
   private pictureToProp(prop: Group, bitmap: ImageBitmap) {
+    if (prop.parent == null) {
+      bitmap.close()
+      return
+    }
     const picture = new Texture(bitmap)
     picture.colorSpace = SRGBColorSpace
     picture.wrapS = picture.wrapT = RepeatWrapping
@@ -704,41 +779,20 @@ export class PropActionService {
     const {width, height} = bitmap
     const isAnimated = height > width && height % width === 0
 
-    prop.traverse((child: Object3D) => {
-      if (!(child instanceof Mesh)) {
-        return
-      }
-      const indices = child.userData.taggedMaterials?.[PICTURE_TAG]
-      if (!indices?.length) {
-        return
-      }
-      const newMaterials = [...child.material]
-      for (const i of indices) {
-        const prev = child.material[i]
-        if (prev.userData.rwx?.material == null) {
-          continue
+    this.replaceTaggedMaterials(prop, PICTURE_TAG, (prev) => {
+      const mat = this.cloneRwxMaterial(prev, picture)
+      if (isAnimated) {
+        const yHeight = width / height
+        mat.userData.rwx.animation = {
+          yTiles: height / width,
+          yHeight,
+          step: 0
         }
-        const mat = this.cloneRwxMaterial(prev, picture)
-        if (isAnimated) {
-          const yHeight = width / height
-          mat.userData.rwx.animation = {
-            yTiles: height / width,
-            yHeight,
-            step: 0
-          }
-          picture.offset.y = 1 - yHeight
-          picture.repeat.set(1, yHeight)
-          this.propSvc.animatedPictures.push(mat)
-        }
-        const animIdx = this.propSvc.animatedPictures.indexOf(prev)
-        if (animIdx !== -1) {
-          this.propSvc.animatedPictures.splice(animIdx, 1)
-        }
-        disposeMaterial(prev, true)
-        newMaterials[i] = mat
+        picture.offset.y = 1 - yHeight
+        picture.repeat.set(1, yHeight)
+        this.propSvc.animatedPictures.push(mat)
       }
-      child.material = newMaterials
-      child.material.needsUpdate = true
+      return mat
     })
   }
 
@@ -756,38 +810,26 @@ export class PropActionService {
     color ??= {r: 255, g: 255, b: 255}
     bcolor ??= {r: 0, g: 0, b: 255}
 
-    prop.traverse(async (child: Object3D) => {
-      if (!(child instanceof Mesh)) {
-        return
-      }
-      const indices = child.userData.taggedMaterials?.[SIGN_TAG]
-      if (!indices?.length) {
-        return
-      }
-      const newMaterials = [...child.material]
-      for (const i of indices) {
-        const prev = child.material[i]
-        if (prev.userData.rwx?.material == null) {
-          continue
+    this.replaceTaggedMaterials(prop, SIGN_TAG, async (prev) => {
+      try {
+        const bitmap = await this.workerSvc.textCanvas(
+          text,
+          color,
+          bcolor,
+          prev.userData.ratio
+        )
+        if (prop.parent == null) {
+          bitmap.close()
+          return null
         }
-        try {
-          const bitmap = await this.workerSvc.textCanvas(
-            text,
-            color,
-            bcolor,
-            prev.userData.ratio
-          )
-          const map = new Texture(bitmap)
-          map.colorSpace = SRGBColorSpace
-          map.needsUpdate = true
-          newMaterials[i] = this.cloneRwxMaterial(prev, map)
-          disposeMaterial(prev, true)
-        } catch (error) {
-          console.error('Error in textCanvas:', error)
-        }
+        const map = new Texture(bitmap)
+        map.colorSpace = SRGBColorSpace
+        map.needsUpdate = true
+        return this.cloneRwxMaterial(prev, map)
+      } catch (error) {
+        console.error('Error in textCanvas:', error)
+        return null
       }
-      child.material = newMaterials
-      child.material.needsUpdate = true
     })
   }
 
@@ -803,59 +845,49 @@ export class PropActionService {
     prop.traverse((child: Object3D) => {
       if (tag && child instanceof Group) {
         currentTag = child.parent.userData.rwx?.tag
+        return
+      }
+      if (tag && currentTag !== +tag) {
+        return
       }
       if (child instanceof Mesh) {
-        if (tag && currentTag !== +tag) {
-          return
-        }
-        const newMaterials = []
-        child.material.forEach((m: MeshPhongMaterial) => {
-          if (m.userData.rwx?.material != null) {
-            const newRWXMat = m.userData.rwx?.material.clone()
-            // Rebuild userData like the loader
-            newRWXMat.userData = {
-              collision: m.userData.collision,
-              ratio: m.userData.ratio,
-              rwx: {material: m.userData.rwx.material}
-            }
-            newRWXMat.texture = textureName
-            newRWXMat.mask = maskName
-            if (color != null) {
-              newRWXMat.color = [color.r / 255, color.g / 255, color.b / 255]
-            }
-            const signature = newRWXMat.getMatSignature()
-            if (
-              !this.propSvc.rwxMaterialManager.hasThreeMaterialPack(signature)
-            ) {
-              this.propSvc.rwxMaterialManager.addRWXMaterial(
-                newRWXMat,
-                signature
-              )
-            }
-            const curMat =
-              this.propSvc.rwxMaterialManager.getThreeMaterialPack(signature)
-            newMaterials.push(curMat.threeMat)
-            promises.push(forkJoin(curMat.loadingPromises))
-            disposeMaterial(m, true)
-          } else {
-            newMaterials.push(m)
+        this.saveOrigMaterial(child)
+        child.material = child.material.map((m: MeshPhongMaterial) => {
+          if (m.userData.rwx?.material == null) {
+            return m
           }
+          const newRWXMat = m.userData.rwx.material.clone()
+          newRWXMat.texture = textureName
+          newRWXMat.mask = maskName
+          if (color != null) {
+            newRWXMat.color = [color.r / 255, color.g / 255, color.b / 255]
+          }
+          const signature = newRWXMat.getMatSignature()
+          if (
+            !this.propSvc.rwxMaterialManager.hasThreeMaterialPack(signature)
+          ) {
+            this.propSvc.rwxMaterialManager.addRWXMaterial(newRWXMat, signature)
+          }
+          const curMat =
+            this.propSvc.rwxMaterialManager.getThreeMaterialPack(signature)
+          if (curMat.loadingPromises.length) {
+            promises.push(forkJoin(curMat.loadingPromises))
+          }
+          this.disposePropMaterial(m)
+          return curMat.threeMat
         })
-        child.material = newMaterials
         child.material.needsUpdate = true
       } else if (child instanceof LineSegments && color != null) {
-        if (tag && currentTag !== +tag) {
-          return
-        }
+        this.saveOrigMaterial(child)
         const prevMat = child.material as LineBasicMaterial
         const mat = prevMat.clone()
         mat.userData = {...prevMat.userData, owned: true}
         mat.color.setRGB(color.r / 255, color.g / 255, color.b / 255)
         child.material = mat
-        disposeMaterial(prevMat, true)
+        this.disposePropMaterial(prevMat)
       }
     })
-    return forkJoin(promises)
+    return promises.length ? forkJoin(promises) : of(null)
   }
 
   private makeCorona(prop: Group) {
@@ -873,6 +905,14 @@ export class PropActionService {
     const size = prop.userData.corona?.size / 100 || 1
     const color = prop.userData.light?.color ?? COLORS.white
     this.textureLoader.load(textureUrl, (bitmap) => {
+      if (
+        prop.parent == null ||
+        prop.userData.corona == null ||
+        prop.userData.coronaObj != null
+      ) {
+        bitmap.close()
+        return
+      }
       const texture = new Texture(bitmap)
       texture.colorSpace = SRGBColorSpace
       texture.needsUpdate = true

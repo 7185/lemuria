@@ -1,4 +1,4 @@
-import {Component, inject, signal} from '@angular/core'
+import {Component, DestroyRef, inject, signal} from '@angular/core'
 import {MatButton} from '@angular/material/button'
 import {
   MatDialogContent,
@@ -47,6 +47,7 @@ export class UiControlsComponent {
 
   private readonly inputSysSvc = inject(InputSystemService)
   private readonly translocoSvc = inject(TranslocoService)
+  private readonly destroyRef = inject(DestroyRef)
   private cancel: Subject<void> | null = null
   private oldKey: string | null = 'nop'
   private dialogRef = inject(MatDialogRef<UiControlsComponent>)
@@ -55,6 +56,11 @@ export class UiControlsComponent {
     this.dialogRef.disableClose = true
     this.dialogRef.backdropClick().subscribe(() => {
       this.dialogRef.close()
+    })
+    this.destroyRef.onDestroy(() => {
+      this.cancel?.next()
+      this.cancel?.complete()
+      this.cancel = null
     })
     this.getKeymap()
   }

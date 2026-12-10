@@ -1,3 +1,4 @@
+import type {Material, Object3D} from 'three'
 import {HttpClient} from '@angular/common/http'
 import {computed, effect, inject, Service, signal} from '@angular/core'
 import RWXLoader, {flattenGroup, RWXMaterialManager} from '@lemuria/rwx-loader'
@@ -8,16 +9,20 @@ import {
   BufferAttribute,
   BufferGeometry,
   Group,
+  LineSegments,
   LoadingManager,
   Mesh,
   MeshBasicMaterial,
-  type Object3D,
   Vector3
 } from 'three'
 import {environment} from '../../environments/environment'
 import {SettingsService} from '../settings/settings.service'
 import {COLORS} from '../utils/constants'
-import {disposeGroupGeometries, disposeGroupMaterials} from '../utils/three'
+import {
+  disposeGroupGeometries,
+  disposeGroupMaterials,
+  disposeMaterial
+} from '../utils/three'
 import {modelName} from '../utils/utils'
 
 export type PropCtl = [
@@ -150,6 +155,12 @@ export class PropService {
       disposeGroupGeometries(rwx)
       if (basic) {
         disposeGroupMaterials(rwx)
+      } else {
+        rwx.traverse((child) => {
+          if (child instanceof LineSegments) {
+            disposeMaterial(child.material as Material)
+          }
+        })
       }
     }
     this.disposableModels.clear()
@@ -224,7 +235,8 @@ export class PropService {
     loaderType = 'basic'
   ) {
     name = modelName(name)
-    const object = objectCache.get(name)
+    const cacheKey = `${loaderType}:${name}`
+    const object = objectCache.get(cacheKey)
     if (object !== undefined) {
       return object
     }
@@ -259,7 +271,7 @@ export class PropService {
       shareReplay(1),
       map((rwx) => this.cloneRwx(rwx))
     )
-    objectCache.set(name, observable)
+    objectCache.set(cacheKey, observable)
     return observable
   }
 }

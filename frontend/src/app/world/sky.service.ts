@@ -288,6 +288,11 @@ export class SkyService {
       const mat = mesh.material as MeshBasicMaterial
       mesh.visible = Boolean(path && layer?.texture && layer.opacity > 0)
       if (!mesh.visible) {
+        mesh.userData.texKey = ''
+        mat.map?.dispose()
+        mat.alphaMap?.dispose()
+        mat.map = mat.alphaMap = null
+        mat.needsUpdate = true
         return
       }
 

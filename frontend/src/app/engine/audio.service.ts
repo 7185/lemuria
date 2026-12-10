@@ -32,8 +32,8 @@ export class AudioService {
   stopSound() {
     if (this.bgAudio.isPlaying) {
       this.bgAudio.stop()
-      this.bgUrl = ''
     }
+    this.bgUrl = ''
   }
 
   playNoise(buffer: AudioBuffer) {

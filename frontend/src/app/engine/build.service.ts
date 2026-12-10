@@ -18,7 +18,7 @@ import {
 } from 'three'
 import type {PropCtl} from '../world/prop.service'
 import {COLORS, TERRAIN_HOLE_FLAG, TERRAIN_PAGE_SIZE} from '../utils/constants'
-import {X_AXIS, Y_AXIS, Z_AXIS} from '../utils/three'
+import {disposeGroupMaterials, X_AXIS, Y_AXIS, Z_AXIS} from '../utils/three'
 import {modelName} from '../utils/utils'
 import {PropActionService} from '../world/prop-action.service'
 import {PropService} from '../world/prop.service'
@@ -550,6 +550,7 @@ export class BuildService {
     chunk.remove(prop)
     chunk.add(newProp)
     this.propActionSvc.hideProp(prop)
+    disposeGroupMaterials(prop, true)
     this.propChanged.next({oldProp: prop, newProp})
     return newProp
   }
