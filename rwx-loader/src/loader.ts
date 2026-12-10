@@ -387,8 +387,8 @@ export class RWXLoader extends Loader<Group | Mesh> {
           const ids = parseInts(parts, 2, polyLen)
           if (!ids) break
           const polyIDs: number[] = []
-          for (const id of ids) {
-            polyIDs.unshift(id - 1)
+          for (let i = ids.length - 1; i >= 0; i--) {
+            polyIDs.push(ids[i] - 1)
           }
           const tag = parseOptionalTag(parts, 2 + polyLen)
           if (tag !== undefined) {

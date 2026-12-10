@@ -11,6 +11,7 @@ import {
 import type {FlattenContext} from './types.ts'
 
 const _tmpVec4 = new Vector4()
+const _tmpMat4 = new Matrix4()
 
 function getOrAddMaterialIndex(ctx: FlattenContext, mat: Material): number {
   let index = ctx.materialMap.get(mat)
@@ -29,9 +30,7 @@ function mergeGeometryRecursive(
   transform: Matrix4 = group.matrix
 ): void {
   for (const child of group.children) {
-    const localTransform = new Matrix4()
-    localTransform.copy(transform)
-    localTransform.multiply(child.matrix)
+    _tmpMat4.multiplyMatrices(transform, child.matrix)
 
     if (child instanceof Mesh && ctx.meshFilter(child)) {
       const indexAttr = child.geometry.getIndex()
@@ -52,7 +51,7 @@ function mergeGeometryRecursive(
           originalVertices[i * 3 + 2],
           1
         )
-        _tmpVec4.applyMatrix4(localTransform)
+        _tmpVec4.applyMatrix4(_tmpMat4)
         ctx.positions.push(_tmpVec4.x, _tmpVec4.y, _tmpVec4.z)
       }
 
@@ -127,23 +126,15 @@ function mergeGeometryRecursive(
       }
       const verts = posAttr.array
       const idxAttr = child.geometry.getIndex()
-      if (idxAttr != null) {
-        for (const index of idxAttr.array) {
-          const vi = index * 3
-          _tmpVec4.set(verts[vi], verts[vi + 1], verts[vi + 2], 1)
-          _tmpVec4.applyMatrix4(localTransform)
-          bucket.positions.push(_tmpVec4.x, _tmpVec4.y, _tmpVec4.z)
-        }
-      } else {
-        for (let i = 0; i < posAttr.count; i++) {
-          const vi = i * 3
-          _tmpVec4.set(verts[vi], verts[vi + 1], verts[vi + 2], 1)
-          _tmpVec4.applyMatrix4(localTransform)
-          bucket.positions.push(_tmpVec4.x, _tmpVec4.y, _tmpVec4.z)
-        }
+      const count = idxAttr != null ? idxAttr.count : posAttr.count
+      for (let i = 0; i < count; i++) {
+        const vi = (idxAttr != null ? idxAttr.array[i] : i) * 3
+        _tmpVec4.set(verts[vi], verts[vi + 1], verts[vi + 2], 1)
+        _tmpVec4.applyMatrix4(_tmpMat4)
+        bucket.positions.push(_tmpVec4.x, _tmpVec4.y, _tmpVec4.z)
       }
     } else if (child instanceof Group && ctx.groupFilter(child)) {
-      mergeGeometryRecursive(child, ctx, localTransform)
+      mergeGeometryRecursive(child, ctx, _tmpMat4.clone())
     }
   }
 }

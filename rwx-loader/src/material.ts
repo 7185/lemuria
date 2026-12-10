@@ -175,9 +175,12 @@ function loadZipMask(
             return
           }
           const bytes = zipData[filename]
-          const blob = new Blob([bytes.slice().buffer as ArrayBuffer], {
-            type: 'image/bmp'
-          })
+          const buffer =
+            bytes.byteOffset === 0 &&
+            bytes.byteLength === bytes.buffer.byteLength
+              ? (bytes.buffer as ArrayBuffer)
+              : (bytes.slice().buffer as ArrayBuffer)
+          const blob = new Blob([buffer], {type: 'image/bmp'})
           createImageBitmap(blob, {imageOrientation: 'flipY'})
             .then((bitmap) =>
               resolve(

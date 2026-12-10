@@ -64,8 +64,9 @@ export function triangulateFaces(
   _x.copy(X_UNIT).applyQuaternion(_q)
   _y.crossVectors(_x, _loopNormal).normalize()
 
+  let poly2triData: IndexedPoint[] | null = null
   if (!forceEarcut) {
-    const poly2triData: IndexedPoint[] = []
+    poly2triData = []
     for (let i = 0; i < l; i++) {
       const idx = loop[i] * 3
       _tmp.set(vertices[idx], vertices[idx + 1], vertices[idx + 2]).sub(_ctr)
@@ -93,10 +94,16 @@ export function triangulateFaces(
   }
 
   const earcutData: number[] = []
-  for (let i = 0; i < l; i++) {
-    const idx = loop[i] * 3
-    _tmp.set(vertices[idx], vertices[idx + 1], vertices[idx + 2]).sub(_ctr)
-    earcutData.push(_tmp.dot(_x), _tmp.dot(_y))
+  if (poly2triData != null) {
+    for (const p of poly2triData) {
+      earcutData.push(p.x, p.y)
+    }
+  } else {
+    for (let i = 0; i < l; i++) {
+      const idx = loop[i] * 3
+      _tmp.set(vertices[idx], vertices[idx + 1], vertices[idx + 2]).sub(_ctr)
+      earcutData.push(_tmp.dot(_x), _tmp.dot(_y))
+    }
   }
 
   return Earcut.triangulate(earcutData, [], 2).map((id) => loop[id])

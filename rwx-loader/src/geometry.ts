@@ -14,7 +14,6 @@ import type {ParseContext, WireframeBucket} from './types.ts'
 import {GeometrySampling, LightSampling, MaterialMode} from './constants.ts'
 import {triangulateFaces} from './triangulation.ts'
 
-const Y_AXIS = new Vector3(0, 1, 0)
 const _aPos = new Vector3()
 const _bPos = new Vector3()
 const _cPos = new Vector3()
@@ -366,18 +365,16 @@ function makeVertexCircle(
 ): [number[], number[]] {
   const positions: number[] = []
   const uvs: number[] = []
-  const vec = new Vector3(r, 0, 0)
   const deltaRad = (Math.PI * 2) / n
 
   for (let i = 0; i < n; i++) {
-    positions.push(vec.x, vec.y + h, vec.z)
-    vec.applyAxisAngle(Y_AXIS, deltaRad)
+    const angle = deltaRad * i
+    const c = Math.cos(angle)
+    const s = Math.sin(angle)
+    positions.push(r * c, h, -r * s)
 
     if (v === null) {
-      uvs.push(
-        (Math.cos(deltaRad * i) + 1) / 2,
-        (Math.sin(deltaRad * i) + 1) / 2
-      )
+      uvs.push((c + 1) / 2, (s + 1) / 2)
     } else {
       uvs.push(i / n, v)
     }
