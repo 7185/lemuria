@@ -41,12 +41,15 @@ const PRESET_COLORS = {
   yellow: rgb(255, 255, 0)
 }
 
+const HEX_PREFIX_RE = /^[a-f0-9]+/
+const SIGNED_RE = /^[+-]/
+
 export const colorStringToRGB = (color: string) => {
   const lowerColor = color.toLowerCase()
   if (lowerColor in PRESET_COLORS) {
     return PRESET_COLORS[lowerColor as keyof typeof PRESET_COLORS]
   }
-  const extractedHex = RegExp(/(^[a-f0-9]+)/).exec(lowerColor)
+  const extractedHex = HEX_PREFIX_RE.exec(lowerColor)
   if (extractedHex == null) {
     return null
   }
@@ -90,7 +93,7 @@ export const visitCoords = (
 
   res.coordinates = {}
 
-  if (/^[+-]/.test(coordA) && /^[+-]/.test(coordB)) {
+  if (SIGNED_RE.test(coordA) && SIGNED_RE.test(coordB)) {
     const x = parseFloat(coordA)
     const y = parseFloat(coordB)
     if (Number.isNaN(x) || Number.isNaN(y)) {
@@ -124,6 +127,7 @@ export const visitCoords = (
     return
   }
 
+  let dirCoord: string | undefined = coordC
   if (/a$/i.test(coordC)) {
     const altitude = parseFloat(coordC.slice(0, -1))
     if (Number.isNaN(altitude)) {
@@ -131,33 +135,17 @@ export const visitCoords = (
       return
     }
     res.coordinates.altitude = altitude
-    if (coordD == null) {
-      // No more values
-      return
-    }
-    // Fourth value can only be direction at this point
-    const direction = parseFloat(coordD)
-
-    // But invalid if NaN or types are not the same
-    if (
-      Number.isNaN(direction) ||
-      (/^[+-]/.test(coordD) && res.coordinates.type === 'absolute') ||
-      (!/^[+-]/.test(coordD) && res.coordinates.type === 'relative')
-    ) {
-      invalidate()
-      return
-    }
-    res.coordinates.direction = direction
+    dirCoord = coordD
+  }
+  if (dirCoord == null) {
     return
   }
-  // No altitude, so third value is direction
-  const direction = parseFloat(coordC)
-
-  // But invalid if NaN or types are not the same
+  const direction = parseFloat(dirCoord)
+  const isSigned = SIGNED_RE.test(dirCoord)
   if (
     Number.isNaN(direction) ||
-    (/^[+-]/.test(coordC) && res.coordinates.type === 'absolute') ||
-    (!/^[+-]/.test(coordC) && res.coordinates.type === 'relative')
+    (isSigned && res.coordinates.type === 'absolute') ||
+    (!isSigned && res.coordinates.type === 'relative')
   ) {
     invalidate()
     return
@@ -166,6 +154,9 @@ export const visitCoords = (
 }
 
 export const splitActions = (inputText: string): string[] => {
+  if (!inputText.includes(';')) {
+    return [inputText]
+  }
   const actions: string[] = []
   let current = ''
   let inQuotes = false

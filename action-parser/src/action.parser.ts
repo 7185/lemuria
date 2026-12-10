@@ -1,6 +1,8 @@
 import type {CstNode, IParserConfig, ITokenConfig, TokenType} from 'chevrotain'
 import {createToken, CstParser, Lexer} from 'chevrotain'
 
+const NUMBER_RE = /^[+-]?([0-9]*[.])?[0-9]+$/
+
 // Tokens
 export const allTokens: TokenType[] = []
 
@@ -159,7 +161,7 @@ export class ActionParser extends CstParser {
   moveCommand = this.RULE('moveCommand', () => {
     this.CONSUME(Move)
     this.AT_LEAST_ONE({
-      GATE: () => /^[+-]?([0-9]*[.])?[0-9]+$/.test(this.LA(1).image),
+      GATE: () => NUMBER_RE.test(this.LA(1).image),
       DEF: () => this.CONSUME(Resource)
     })
     this.OPTION(() => this.SUBRULE(this.moveArgs))
@@ -178,7 +180,7 @@ export class ActionParser extends CstParser {
   rotateCommand = this.RULE('rotateCommand', () => {
     this.CONSUME(Rotate)
     this.AT_LEAST_ONE({
-      GATE: () => /^[+-]?([0-9]*[.])?[0-9]+$/.test(this.LA(1).image),
+      GATE: () => NUMBER_RE.test(this.LA(1).image),
       DEF: () => this.CONSUME(Resource)
     })
     this.OPTION(() => this.SUBRULE(this.moveArgs))
@@ -187,11 +189,13 @@ export class ActionParser extends CstParser {
   signCommand = this.RULE('signCommand', () => {
     this.CONSUME(Sign)
     this.MANY({
-      GATE: () =>
-        !(
-          ['Name', 'Color', 'Bcolor'].includes(this.LA(1).tokenType.name) &&
+      GATE: () => {
+        const nextType = this.LA(1).tokenType
+        return !(
+          (nextType === Name || nextType === Color || nextType === Bcolor) &&
           this.LA(2).tokenType === Equals
-        ),
+        )
+      },
       DEF: () => this.CONSUME(Resource)
     })
     this.OPTION1(() => this.SUBRULE(this.signArgs))
@@ -200,7 +204,10 @@ export class ActionParser extends CstParser {
   solidCommand = this.RULE('solidCommand', () => {
     this.CONSUME(Solid)
     this.OPTION({
-      GATE: () => ['Enabled', 'Disabled'].includes(this.LA(2).tokenType.name),
+      GATE: () => {
+        const t = this.LA(2).tokenType
+        return t === Enabled || t === Disabled
+      },
       DEF: () => this.CONSUME(Resource)
     })
     this.SUBRULE(this.boolean)
@@ -239,7 +246,10 @@ export class ActionParser extends CstParser {
   visibleCommand = this.RULE('visibleCommand', () => {
     this.CONSUME(Visible)
     this.OPTION({
-      GATE: () => ['Enabled', 'Disabled'].includes(this.LA(2).tokenType.name),
+      GATE: () => {
+        const t = this.LA(2).tokenType
+        return t === Enabled || t === Disabled
+      },
       DEF: () => this.CONSUME(Resource)
     })
     this.SUBRULE(this.boolean)

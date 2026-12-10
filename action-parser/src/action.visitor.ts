@@ -59,6 +59,17 @@ import {
 const parserInstance = new ActionParser()
 const BaseActionVisitor = parserInstance.getBaseCstVisitorConstructor()
 
+function parseVec3(tokens: IToken[]) {
+  if (tokens.length === 1) {
+    return {x: 0, y: parseFloat(tokens[0].image), z: 0}
+  }
+  return {
+    x: parseFloat(tokens[0].image),
+    y: parseFloat(tokens[1].image),
+    z: tokens.length === 3 ? parseFloat(tokens[2].image) : 0
+  }
+}
+
 class ActionVisitor extends BaseActionVisitor {
   constructor() {
     super()
@@ -96,174 +107,89 @@ class ActionVisitor extends BaseActionVisitor {
   }
 
   astartCommand(ctx: AstartCommandCtx) {
-    const res = {
-      commandType: 'astart'
+    return {
+      commandType: 'astart',
+      ...(ctx.Resource != null && {targetName: ctx.Resource[0].image}),
+      ...(ctx.boolean != null && {loop: this.visit(ctx.boolean)})
     }
-    if (ctx.Resource != null) {
-      Object.assign(res, {
-        targetName: ctx.Resource.map((identToken) => identToken.image)[0]
-      })
-    }
-    if (ctx.boolean != null) {
-      Object.assign(res, {
-        loop: this.visit(ctx.boolean)
-      })
-    }
-    return res
   }
 
   astopCommand(ctx: AstopCommandCtx) {
-    const res = {
-      commandType: 'astop'
+    return {
+      commandType: 'astop',
+      ...(ctx.Resource != null && {targetName: ctx.Resource[0].image})
     }
-    if (ctx.Resource != null) {
-      Object.assign(res, {
-        targetName: ctx.Resource.map((identToken) => identToken.image)[0]
-      })
-    }
-    return res
   }
 
   colorCommand(ctx: ColorCommandCtx) {
-    const res = {
-      commandType: 'color',
-      color: colorStringToRGB(
-        ctx.Resource.map((identToken) => identToken.image)[0]
-      )
+    const color = colorStringToRGB(ctx.Resource[0].image)
+    if (color == null) {
+      return null
     }
-    if (ctx.nameParameter != null) {
-      Object.assign(res, {
+    return {
+      commandType: 'color',
+      color,
+      ...(ctx.nameParameter != null && {
         targetName: (ctx.nameParameter[0].children.Resource[0] as IToken).image
       })
     }
-    return res.color == null ? null : res
   }
 
   coronaCommand(ctx: CoronaCommandCtx) {
-    const res = {
-      commandType: 'corona',
-      resource: ctx.Resource.map((identToken: IToken) => identToken.image)[0]
-    }
-    const args = ctx.coronaArgs?.map((arg) => this.visit(arg))[0]
-    if (args) {
-      Object.assign(res, ...args)
-    }
+    const res = {commandType: 'corona', resource: ctx.Resource[0].image}
+    this.applyArgs(res, ctx.coronaArgs)
     return res
   }
 
   examineCommand() {
-    return {
-      commandType: 'examine'
-    }
+    return {commandType: 'examine'}
   }
 
   lightCommand(ctx: LightCommandCtx) {
-    const res = {
-      commandType: 'light'
-    }
-    const args = ctx.lightArgs?.map((arg) => this.visit(arg))[0]
-    if (args) {
-      Object.assign(res, ...args)
-    }
+    const res = {commandType: 'light'}
+    this.applyArgs(res, ctx.lightArgs)
     return res
   }
 
   mediaCommand(ctx: MediaCommandCtx) {
-    const res = {
-      commandType: 'media',
-      url: ctx.Resource.map((identToken) => identToken.image)[0]
-    }
-    const args = ctx.mediaArgs?.map((arg) => this.visit(arg))[0]
-    if (args) {
-      Object.assign(res, ...args)
-    }
+    const res = {commandType: 'media', url: ctx.Resource[0].image}
+    this.applyArgs(res, ctx.mediaArgs)
     return res
   }
 
   moveCommand(ctx: MoveCommandCtx) {
-    const res = {
-      commandType: 'move',
-      distance: {x: 0, y: 0, z: 0}
-    }
-
-    if (ctx.Resource.length === 1) {
-      res.distance.y = parseFloat(ctx.Resource[0].image)
-    } else {
-      res.distance.x = parseFloat(ctx.Resource[0].image)
-      res.distance.y = parseFloat(ctx.Resource[1].image)
-      if (ctx.Resource.length === 3) {
-        res.distance.z = parseFloat(ctx.Resource[2].image)
-      }
-    }
-
-    const args = ctx.moveArgs?.map((arg: CstNode) => this.visit(arg))[0]
-    if (args) {
-      Object.assign(res, ...args)
-    }
+    const res = {commandType: 'move', distance: parseVec3(ctx.Resource)}
+    this.applyArgs(res, ctx.moveArgs)
     return res
   }
 
   nameCommand(ctx: NameCommandCtx) {
-    return {
-      commandType: 'name',
-      targetName: ctx.Resource.map((identToken) => identToken.image)[0]
-    }
+    return {commandType: 'name', targetName: ctx.Resource[0].image}
   }
 
   noiseCommand(ctx: NoiseCommandCtx) {
-    return {
-      commandType: 'noise',
-      resource: ctx.Resource.map((identToken: IToken) => identToken.image)[0]
-    }
+    return {commandType: 'noise', resource: ctx.Resource[0].image}
   }
 
   pictureCommand(ctx: PictureCommandCtx) {
-    const res = {
-      commandType: 'picture',
-      resource: ctx.Resource.map((identToken) => identToken.image)[0]
-    }
-    const args = ctx.pictureArgs?.map((arg) => this.visit(arg))[0]
-    if (args) {
-      Object.assign(res, ...args)
-    }
+    const res = {commandType: 'picture', resource: ctx.Resource[0].image}
+    this.applyArgs(res, ctx.pictureArgs)
     return res
   }
 
   rotateCommand(ctx: RotateCommandCtx) {
-    const res = {
-      commandType: 'rotate',
-      speed: {x: 0, y: 0, z: 0}
-    }
-
-    if (ctx.Resource.length === 1) {
-      res.speed.y = parseFloat(ctx.Resource[0].image)
-    } else {
-      res.speed.x = parseFloat(ctx.Resource[0].image)
-      res.speed.y = parseFloat(ctx.Resource[1].image)
-      if (ctx.Resource.length === 3) {
-        res.speed.z = parseFloat(ctx.Resource[2].image)
-      }
-    }
-
-    const args = ctx.moveArgs?.map((arg: CstNode) => this.visit(arg))[0]
-    if (args) {
-      Object.assign(res, ...args)
-    }
+    const res = {commandType: 'rotate', speed: parseVec3(ctx.Resource)}
+    this.applyArgs(res, ctx.moveArgs)
     return res
   }
 
   signCommand(ctx: SignCommandCtx) {
-    const res = {
-      commandType: 'sign'
-    }
-    const args = ctx.signArgs?.map((arg) => this.visit(arg))[0]
-    const resource = ctx.Resource?.map((identToken) => identToken.image)
-    if (args) {
-      Object.assign(res, ...args)
-    }
-    if (resource == null) {
+    const res = {commandType: 'sign'}
+    this.applyArgs(res, ctx.signArgs)
+    if (ctx.Resource == null) {
       return res
     }
+    const resource = ctx.Resource.map((identToken) => identToken.image)
     if (resource.length > 1 && !resource[0].startsWith('"')) {
       // invalid sign
       return {}
@@ -273,23 +199,11 @@ class ActionVisitor extends BaseActionVisitor {
   }
 
   solidCommand(ctx: SolidCommandCtx) {
-    const res = {
-      commandType: 'solid',
-      value: this.visit(ctx.boolean)
-    }
-    if (ctx.Resource != null) {
-      Object.assign(res, {
-        targetName: ctx.Resource.map((identToken) => identToken.image)[0]
-      })
-    }
-    return res
+    return this.booleanTargetCommand('solid', ctx)
   }
 
   soundCommand(ctx: SoundCommandCtx) {
-    const res = {
-      commandType: 'sound',
-      resource: ctx.Resource.map((identToken: IToken) => identToken.image)[0]
-    }
+    const res = {commandType: 'sound', resource: ctx.Resource[0].image}
     if (ctx.nameParameter != null) {
       Object.assign(res, this.visit(ctx.nameParameter))
     }
@@ -297,9 +211,7 @@ class ActionVisitor extends BaseActionVisitor {
   }
 
   teleportCommand(ctx: TeleportCommandCtx) {
-    const res = {
-      commandType: 'teleport'
-    }
+    const res = {commandType: 'teleport'}
     const resource = ctx.Resource.map((identToken: IToken) => identToken.image)
     const worldName = resource[0]
     let [, coordA, coordB, coordC, coordD] = resource
@@ -323,35 +235,17 @@ class ActionVisitor extends BaseActionVisitor {
   }
 
   textureCommand(ctx: TextureCommandCtx) {
-    const res = {
-      commandType: 'texture',
-      texture: ctx.Resource.map((identToken) => identToken.image)[0]
-    }
-    const args = ctx.textureArgs?.map((arg) => this.visit(arg))[0]
-    if (args) {
-      Object.assign(res, ...args)
-    }
+    const res = {commandType: 'texture', texture: ctx.Resource[0].image}
+    this.applyArgs(res, ctx.textureArgs)
     return res
   }
 
   urlCommand(ctx: UrlCommandCtx) {
-    return {
-      commandType: 'url',
-      resource: ctx.Resource.map((identToken: IToken) => identToken.image)[0]
-    }
+    return {commandType: 'url', resource: ctx.Resource[0].image}
   }
 
   visibleCommand(ctx: VisibleCommandCtx) {
-    const res = {
-      commandType: 'visible',
-      value: this.visit(ctx.boolean)
-    }
-    if (ctx.Resource != null) {
-      Object.assign(res, {
-        targetName: ctx.Resource.map((identToken) => identToken.image)[0]
-      })
-    }
-    return res
+    return this.booleanTargetCommand('visible', ctx)
   }
 
   warpCommand(ctx: WarpCommandCtx) {
@@ -473,102 +367,65 @@ class ActionVisitor extends BaseActionVisitor {
   // Command args
 
   coronaArgs(ctx: CoronaArgsCtx) {
-    const parameters: (keyof CoronaArgsCtx)[] = [
-      'maskParameter',
-      'nameParameter',
-      'sizeParameter'
-    ]
-    return parameters
-      .filter((param) => ctx[param])
-      .map((param) => this.visit(ctx[param]!))
+    return this.visitParams(ctx)
   }
 
   lightArgs(ctx: LightArgsCtx) {
-    const parameters: (keyof LightArgsCtx)[] = [
-      'angleParameter',
-      'brightnessParameter',
-      'colorParameter',
-      'fxParameter',
-      'nameParameter',
-      'pitchParameter',
-      'radiusParameter',
-      'timeParameter',
-      'typeParameter'
-    ]
-    return parameters
-      .filter((param) => ctx[param])
-      .map((param) => this.visit(ctx[param]!))
+    return this.visitParams(ctx)
   }
 
   mediaArgs(ctx: MediaArgsCtx) {
-    const parameters: (keyof MediaArgsCtx)[] = [
-      'nameParameter',
-      'radiusParameter'
-    ]
-    return parameters
-      .filter((param) => ctx[param])
-      .map((param) => this.visit(ctx[param]!))
+    return this.visitParams(ctx)
   }
 
   moveArgs(ctx: MoveArgsCtx) {
-    const args = []
-    if (ctx.timeParameter) {
-      args.push(this.visit(ctx.timeParameter))
-    }
-    if (ctx.waitParameter) {
-      args.push(this.visit(ctx.waitParameter))
-    }
-    if (ctx.nameParameter) {
-      args.push(this.visit(ctx.nameParameter))
-    }
+    const args: object[] = []
+    if (ctx.timeParameter) args.push(this.visit(ctx.timeParameter))
+    if (ctx.waitParameter) args.push(this.visit(ctx.waitParameter))
+    if (ctx.nameParameter) args.push(this.visit(ctx.nameParameter))
     if (ctx.Loop) {
-      args.push({
-        loop: !ctx.Loop[0].image.toLowerCase().startsWith('no')
-      })
+      args.push({loop: !ctx.Loop[0].image.toLowerCase().startsWith('no')})
     }
     if (ctx.Reset) {
-      args.push({
-        reset: !ctx.Reset[0].image.toLowerCase().startsWith('no')
-      })
+      args.push({reset: !ctx.Reset[0].image.toLowerCase().startsWith('no')})
     }
     if (ctx.Sync) {
-      args.push({
-        sync: !ctx.Sync[0].image.toLowerCase().startsWith('no')
-      })
+      args.push({sync: !ctx.Sync[0].image.toLowerCase().startsWith('no')})
     }
     return args
   }
 
   pictureArgs(ctx: PictureArgsCtx) {
-    const parameters: (keyof PictureArgsCtx)[] = [
-      'nameParameter',
-      'updateParameter'
-    ]
-    return parameters
-      .filter((param) => ctx[param])
-      .map((param) => this.visit(ctx[param]!))
+    return this.visitParams(ctx)
   }
 
   signArgs(ctx: SignArgsCtx) {
-    const parameters: (keyof SignArgsCtx)[] = [
-      'colorParameter',
-      'bcolorParameter',
-      'nameParameter'
-    ]
-    return parameters
-      .filter((param) => ctx[param])
-      .map((param) => this.visit(ctx[param]!))
+    return this.visitParams(ctx)
   }
 
   textureArgs(ctx: TextureArgsCtx) {
-    const parameters: (keyof TextureArgsCtx)[] = [
-      'maskParameter',
-      'nameParameter',
-      'tagParameter'
-    ]
-    return parameters
-      .filter((param) => ctx[param])
-      .map((param) => this.visit(ctx[param]!))
+    return this.visitParams(ctx)
+  }
+
+  private applyArgs(res: object, argNodes?: CstNode[]) {
+    if (argNodes) {
+      Object.assign(res, ...this.visit(argNodes[0]))
+    }
+  }
+
+  private booleanTargetCommand(
+    commandType: 'solid' | 'visible',
+    ctx: SolidCommandCtx | VisibleCommandCtx
+  ) {
+    return {
+      commandType,
+      value: this.visit(ctx.boolean),
+      ...(ctx.Resource != null && {targetName: ctx.Resource[0].image})
+    }
+  }
+
+  private visitParams(ctx: object): object[] {
+    return (Object.values(ctx) as CstNode[][]).map((nodes) => this.visit(nodes))
   }
 
   // Generic visitors
@@ -578,29 +435,7 @@ class ActionVisitor extends BaseActionVisitor {
   }
 
   command(ctx: CommandCtx) {
-    return this.visit(
-      ctx.animateCommand ||
-        ctx.astartCommand ||
-        ctx.astopCommand ||
-        ctx.colorCommand ||
-        ctx.coronaCommand ||
-        ctx.examineCommand ||
-        ctx.lightCommand ||
-        ctx.mediaCommand ||
-        ctx.moveCommand ||
-        ctx.nameCommand ||
-        ctx.noiseCommand ||
-        ctx.pictureCommand ||
-        ctx.rotateCommand ||
-        ctx.signCommand ||
-        ctx.solidCommand ||
-        ctx.soundCommand ||
-        ctx.teleportCommand ||
-        ctx.textureCommand ||
-        ctx.urlCommand ||
-        ctx.visibleCommand ||
-        ctx.warpCommand
-    )
+    return this.visit((Object.values(ctx) as CstNode[][])[0])
   }
 
   trigger(ctx: TriggerCtx) {
