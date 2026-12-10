@@ -2,22 +2,40 @@ import type {
   BufferAttribute,
   InterleavedBufferAttribute,
   Object3D,
-  Triangle
+  Side
 } from 'three'
 import type {MeshBVH} from 'three-mesh-bvh'
 import {
+  BackSide,
   Box3,
   BoxGeometry,
+  DoubleSide,
+  FrontSide,
   Group,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   Ray,
+  Triangle,
   Vector3
 } from 'three'
 import type {WorkerService} from '../worker/worker.service'
 import {environment} from '../../environments/environment'
 import {COLORS} from '../utils/constants'
+
+interface SolidGroup {
+  start: number
+  count: number
+  side: Side
+}
+
+interface SolidMeshEntry {
+  posAttr: BufferAttribute | InterleavedBufferAttribute
+  idxAttr: BufferAttribute
+  matrix: Matrix4
+  groups: SolidGroup[]
+  indexCount: number
+}
 
 const playerBoxSide = environment.world.collider.boxSide
 const playerHalfSide = environment.world.collider.boxSide / 2
@@ -26,7 +44,6 @@ const playerClimbHeight = environment.world.collider.climbHeight
 export class PlayerCollider {
   private static bvhQueue: Group[] = []
   private static bvhRunning = false
-  private static bvhMatrixStack: Matrix4[] = []
   private static bvhTmpVec = new Vector3()
 
   boxHeight: number
@@ -45,23 +62,29 @@ export class PlayerCollider {
   private bottomBox = new Box3()
   private rays: Ray[]
   private currentPos = new Vector3()
+  private stepDelta = new Vector3()
   private stepPosY = 0
   private currentOffsetY = 0
 
   private tmpLocalPos = new Vector3()
+  private tmpNormal = new Vector3()
+  private tmpTri = new Triangle()
   private tmpIntersect = new Vector3()
   private tmpBestIntersect = new Vector3()
 
   private readonly shapecastCallbacks = {
     intersectsBounds: (box: Box3) => box.intersectsBox(this.mainBox),
     intersectsTriangle: (tri: Triangle) => {
-      if (this.topBox.intersectsTriangle(tri)) {
-        this.boxCollision = true
-        this.boxMaterial.color.setHex(COLORS.red)
-      }
+      tri.getNormal(this.tmpNormal)
+      if (this.stepDelta.dot(this.tmpNormal) < 0) {
+        if (this.topBox.intersectsTriangle(tri)) {
+          this.boxCollision = true
+          this.boxMaterial.color.setHex(COLORS.red)
+        }
 
-      if (this.bottomBox.intersectsTriangle(tri)) {
-        this.feetCollision = true
+        if (this.bottomBox.intersectsTriangle(tri)) {
+          this.feetCollision = true
+        }
       }
 
       const rayHit = this.raysIntersectTriangle(tri)
@@ -144,8 +167,9 @@ export class PlayerCollider {
     this.colliderBox = boundingBox
   }
 
-  resetStep(pos: Vector3): void {
+  resetStep(pos: Vector3, delta: Vector3): void {
     this.currentPos.copy(pos)
+    this.stepDelta.copy(delta)
     this.stepPosY = pos.y
     this.boxCollision = false
     this.feetCollision = false
@@ -169,6 +193,65 @@ export class PlayerCollider {
   copyPos(pos: Vector3): void {
     this.currentPos.copy(pos)
     this.setBoxesAt(this.currentPos)
+  }
+
+  intersectsProp(box: Box3, delta: Vector3, prop: Group): boolean {
+    const isMovingProp = prop.userData.animation?.move != null
+    const hasDelta = delta.lengthSq() > 0
+    if (!hasDelta && !isMovingProp) {
+      return false
+    }
+
+    let hasMesh = false
+    let hit = false
+    prop.traverse((child: Object3D) => {
+      if (hit || !(child instanceof Mesh)) {
+        return
+      }
+      const posAttr = child.geometry.getAttribute('position')
+      const idxAttr = child.geometry.getIndex()
+      if (!posAttr || !idxAttr?.count) {
+        return
+      }
+      hasMesh = true
+      child.updateWorldMatrix(true, false)
+      const worldMatrix = child.matrixWorld
+      const detNeg = worldMatrix.determinant() < 0
+      const srcIdx = idxAttr.array
+      const groups = PlayerCollider.getSolidGroups(child, idxAttr.count)
+
+      for (const {start, count, side} of groups) {
+        const flip = detNeg !== (side === BackSide)
+        const end = start + count - (count % 3)
+        for (let i = start; i < end; i += 3) {
+          this.tmpTri.a.fromBufferAttribute(posAttr, srcIdx[i])
+          this.tmpTri.b.fromBufferAttribute(
+            posAttr,
+            srcIdx[flip ? i + 2 : i + 1]
+          )
+          this.tmpTri.c.fromBufferAttribute(
+            posAttr,
+            srcIdx[flip ? i + 1 : i + 2]
+          )
+          this.tmpTri.a.applyMatrix4(worldMatrix)
+          this.tmpTri.b.applyMatrix4(worldMatrix)
+          this.tmpTri.c.applyMatrix4(worldMatrix)
+
+          if (side !== DoubleSide && hasDelta) {
+            this.tmpTri.getNormal(this.tmpNormal)
+            if (delta.dot(this.tmpNormal) >= 0) {
+              continue
+            }
+          }
+          if (box.intersectsTriangle(this.tmpTri)) {
+            hit = true
+            return
+          }
+        }
+      }
+    })
+
+    return hasMesh ? hit : true
   }
 
   private static async updateChunkBVH(chunk: Group, workerSvc: WorkerService) {
@@ -201,14 +284,18 @@ export class PlayerCollider {
     positions: Float32Array
     indices: Uint16Array | Uint32Array
   } | null {
+    chunk.updateMatrix()
+    const entries: SolidMeshEntry[] = []
+    this.collectSolidMeshes(chunk, chunk.matrix, entries)
+    if (entries.length === 0) {
+      return null
+    }
+
     let totalVertices = 0
     let totalIndices = 0
-    this.visitSolidMeshes(chunk, null, 0, (posAttr, idxAttr) => {
-      totalVertices += posAttr.count
-      totalIndices += idxAttr.count
-    })
-    if (totalIndices === 0) {
-      return null
+    for (const entry of entries) {
+      totalVertices += entry.posAttr.count
+      totalIndices += entry.indexCount
     }
 
     const positions = new Float32Array(totalVertices * 3)
@@ -216,44 +303,29 @@ export class PlayerCollider {
       totalVertices > 65535
         ? new Uint32Array(totalIndices)
         : new Uint16Array(totalIndices)
+
     let vertexOffset = 0
     let indexOffset = 0
-
-    chunk.updateMatrix()
-    this.visitSolidMeshes(chunk, chunk.matrix, 0, (posAttr, idxAttr, mat) => {
-      const srcPos = posAttr.array
-      let pOut = vertexOffset * 3
-      for (let i = 0; i < posAttr.count; i++) {
-        const pIn = i * 3
-        this.bvhTmpVec
-          .set(srcPos[pIn], srcPos[pIn + 1], srcPos[pIn + 2])
-          .applyMatrix4(mat!)
-        positions[pOut++] = this.bvhTmpVec.x
-        positions[pOut++] = this.bvhTmpVec.y
-        positions[pOut++] = this.bvhTmpVec.z
-      }
-      const srcIdx = idxAttr.array
-      for (let i = 0; i < idxAttr.count; i++) {
-        indices[indexOffset++] = srcIdx[i] + vertexOffset
-      }
-      vertexOffset += posAttr.count
-    })
+    for (const entry of entries) {
+      this.writeVertices(entry.posAttr, entry.matrix, positions, vertexOffset)
+      indexOffset = this.writeIndices(
+        entry.idxAttr,
+        entry.groups,
+        entry.matrix.determinant() < 0,
+        vertexOffset,
+        indices,
+        indexOffset
+      )
+      vertexOffset += entry.posAttr.count
+    }
     return {positions, indices}
   }
 
-  private static visitSolidMeshes(
+  private static collectSolidMeshes(
     obj: Object3D,
-    parentMatrix: Matrix4 | null,
-    depth: number,
-    onMesh: (
-      posAttr: BufferAttribute | InterleavedBufferAttribute,
-      idxAttr: BufferAttribute,
-      matrix: Matrix4 | null
-    ) => void
+    parentMatrix: Matrix4,
+    out: SolidMeshEntry[]
   ) {
-    const localMatrix = parentMatrix
-      ? (this.bvhMatrixStack[depth] ??= new Matrix4())
-      : null
     for (const child of obj.children) {
       if (
         child.userData?.notSolid === true ||
@@ -262,22 +334,100 @@ export class PlayerCollider {
       ) {
         continue
       }
-      if (localMatrix) {
-        if (child.matrixAutoUpdate) {
-          child.updateMatrix()
-        }
-        localMatrix.multiplyMatrices(parentMatrix!, child.matrix)
+      if (child.matrixAutoUpdate) {
+        child.updateMatrix()
       }
+      const matrix = new Matrix4().multiplyMatrices(parentMatrix, child.matrix)
       if (child instanceof Mesh) {
         const posAttr = child.geometry.getAttribute('position')
         const idxAttr = child.geometry.getIndex()
-        if (posAttr && idxAttr?.count) {
-          onMesh(posAttr, idxAttr, localMatrix)
+        if (!posAttr || !idxAttr?.count) {
+          continue
+        }
+        const groups = this.getSolidGroups(child, idxAttr.count)
+        const indexCount = groups.reduce((sum, g) => {
+          const triCount = g.count - (g.count % 3)
+          return sum + (g.side === DoubleSide ? triCount * 2 : triCount)
+        }, 0)
+        if (indexCount > 0) {
+          out.push({posAttr, idxAttr, matrix, groups, indexCount})
         }
       } else if (child instanceof Group) {
-        this.visitSolidMeshes(child, localMatrix, depth + 1, onMesh)
+        this.collectSolidMeshes(child, matrix, out)
       }
     }
+  }
+
+  private static getSolidGroups(mesh: Mesh, idxCount: number): SolidGroup[] {
+    const rawGroups = mesh.geometry.groups.length
+      ? mesh.geometry.groups
+      : [{start: 0, count: idxCount, materialIndex: 0}]
+    const materials = Array.isArray(mesh.material)
+      ? mesh.material
+      : [mesh.material]
+    const solid: SolidGroup[] = []
+    for (const group of rawGroups) {
+      const mat = materials[group.materialIndex ?? 0]
+      if (mat?.userData?.collision === false || mat?.visible === false) {
+        continue
+      }
+      solid.push({
+        start: group.start,
+        count: group.count,
+        side: mat?.side ?? FrontSide
+      })
+    }
+    return solid
+  }
+
+  private static writeVertices(
+    posAttr: BufferAttribute | InterleavedBufferAttribute,
+    matrix: Matrix4,
+    out: Float32Array,
+    vertexOffset: number
+  ) {
+    const src = posAttr.array
+    let dst = vertexOffset * 3
+    for (let i = 0; i < posAttr.count; i++) {
+      const idx = i * 3
+      this.bvhTmpVec
+        .set(src[idx], src[idx + 1], src[idx + 2])
+        .applyMatrix4(matrix)
+      out[dst++] = this.bvhTmpVec.x
+      out[dst++] = this.bvhTmpVec.y
+      out[dst++] = this.bvhTmpVec.z
+    }
+  }
+
+  private static writeIndices(
+    idxAttr: BufferAttribute,
+    groups: SolidGroup[],
+    detNeg: boolean,
+    vertexOffset: number,
+    out: Uint16Array | Uint32Array,
+    indexOffset: number
+  ): number {
+    const src = idxAttr.array
+    for (const {start, count, side} of groups) {
+      const flip = detNeg !== (side === BackSide)
+      const end = start + count - (count % 3)
+      for (let i = start; i < end; i += 3) {
+        const a = src[i] + vertexOffset
+        const b = src[i + 1] + vertexOffset
+        const c = src[i + 2] + vertexOffset
+        const first = flip ? c : b
+        const second = flip ? b : c
+        out[indexOffset++] = a
+        out[indexOffset++] = first
+        out[indexOffset++] = second
+        if (side === DoubleSide) {
+          out[indexOffset++] = a
+          out[indexOffset++] = second
+          out[indexOffset++] = first
+        }
+      }
+    }
+    return indexOffset
   }
 
   private setBoxesAt(pos: Vector3): void {

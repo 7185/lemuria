@@ -76,6 +76,10 @@ export class Player {
     return this.collided ? this.tmpNewPosition : this.position
   }
 
+  get moveDelta(): Vector3 {
+    return this.tmpDeltaPosition
+  }
+
   resetCollider(height: number) {
     this.collider = new PlayerCollider(height, this.position)
   }
@@ -320,7 +324,7 @@ export class Player {
   ): boolean {
     this.tmpOldPosition.copy(this.position)
     this.tmpNewPosition.copy(this.tmpOldPosition).add(delta)
-    this.collider.resetStep(this.tmpNewPosition)
+    this.collider.resetStep(this.tmpNewPosition, delta)
 
     // We expect maximum 9 LODs to be available to test collision: the one the player
     // stands in and the 8 neighbouring ones (sides and corners)
