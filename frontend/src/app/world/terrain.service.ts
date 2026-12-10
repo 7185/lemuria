@@ -678,6 +678,21 @@ flat varying vec2 vCellOrigin;`
     }
   }
 
+  private updatePageVertex(
+    page: Mesh | undefined,
+    vertexIdx: number,
+    height: number
+  ) {
+    if (page == null) {
+      return
+    }
+    const positions = page.geometry.getAttribute('position') as BufferAttribute
+    positions.setY(vertexIdx, height)
+    positions.needsUpdate = true
+    page.geometry.computeVertexNormals()
+    this.refitTerrainBVH(page)
+  }
+
   private setCellHeight(
     page: Mesh,
     cellX: number,
@@ -686,49 +701,30 @@ flat varying vec2 vCellOrigin;`
   ) {
     const stride = TERRAIN_PAGE_SIZE + 1
     const northRow = TERRAIN_PAGE_SIZE * stride
-    const positions = page.geometry.getAttribute('position') as BufferAttribute
-    positions.setY(cellZ * stride + cellX, height)
-    positions.needsUpdate = true
-    page.geometry.computeVertexNormals()
-    this.refitTerrainBVH(page)
+    this.updatePageVertex(page, cellZ * stride + cellX, height)
 
     const xPage = page.userData.pageX as number
     const zPage = page.userData.pageZ as number
     if (cellZ === 0) {
-      const south = this.getPage(xPage, zPage - 1)
-      if (south != null) {
-        const southPos = south.geometry.getAttribute(
-          'position'
-        ) as BufferAttribute
-        southPos.setY(northRow + cellX, height)
-        southPos.needsUpdate = true
-        south.geometry.computeVertexNormals()
-        this.refitTerrainBVH(south)
-      }
+      this.updatePageVertex(
+        this.getPage(xPage, zPage - 1),
+        northRow + cellX,
+        height
+      )
     }
     if (cellX === 0) {
-      const east = this.getPage(xPage - 1, zPage)
-      if (east != null) {
-        const eastPos = east.geometry.getAttribute(
-          'position'
-        ) as BufferAttribute
-        eastPos.setY(cellZ * stride + TERRAIN_PAGE_SIZE, height)
-        eastPos.needsUpdate = true
-        east.geometry.computeVertexNormals()
-        this.refitTerrainBVH(east)
-      }
+      this.updatePageVertex(
+        this.getPage(xPage - 1, zPage),
+        cellZ * stride + TERRAIN_PAGE_SIZE,
+        height
+      )
     }
     if (cellX === 0 && cellZ === 0) {
-      const southEast = this.getPage(xPage - 1, zPage - 1)
-      if (southEast != null) {
-        const sePos = southEast.geometry.getAttribute(
-          'position'
-        ) as BufferAttribute
-        sePos.setY(northRow + TERRAIN_PAGE_SIZE, height)
-        sePos.needsUpdate = true
-        southEast.geometry.computeVertexNormals()
-        this.refitTerrainBVH(southEast)
-      }
+      this.updatePageVertex(
+        this.getPage(xPage - 1, zPage - 1),
+        northRow + TERRAIN_PAGE_SIZE,
+        height
+      )
     }
   }
 

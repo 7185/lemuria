@@ -250,12 +250,23 @@ export class PropActionService {
     trigger: Trigger,
     commands: ActionCommand[]
   ) {
-    prop.userData[trigger] = {}
+    const action: Record<string, unknown> = {}
+    prop.userData[trigger] = action
+    const push = (key: string, entry: object) => {
+      const list = (action[key] as object[] | undefined) ?? []
+      list.push(entry)
+      action[key] = list
+    }
+    const stripExt = (name: string) => {
+      const dot = name.lastIndexOf('.')
+      return dot !== -1 ? name.substring(0, dot) : name
+    }
+    const allowNav = trigger !== 'create' && trigger !== 'adone'
+
     for (const cmd of commands) {
       switch (cmd.commandType) {
         case 'animate':
-          prop.userData[trigger].animate = prop.userData[trigger].animate || []
-          prop.userData[trigger].animate.push({
+          push('animate', {
             mask: cmd.mask,
             tag: cmd.tag,
             targetName: cmd.targetName === 'me' ? null : cmd.targetName,
@@ -269,39 +280,29 @@ export class PropActionService {
           })
           break
         case 'astart':
-          prop.userData[trigger].astart = prop.userData[trigger].astart || []
-          prop.userData[trigger].astart.push({
+          push('astart', {
             loop: cmd.loop ?? false,
             targetName: cmd.targetName
           })
           break
         case 'astop':
-          prop.userData[trigger].astop = prop.userData[trigger].astop || []
-          prop.userData[trigger].astop.push({
-            targetName: cmd.targetName
-          })
+          push('astop', {targetName: cmd.targetName})
           break
         case 'color':
-          prop.userData[trigger].color = prop.userData[trigger].color || []
-          prop.userData[trigger].color.push({
-            color: cmd.color,
-            targetName: cmd.targetName
-          })
+          push('color', {color: cmd.color, targetName: cmd.targetName})
           break
         case 'corona':
-          prop.userData[trigger].corona = prop.userData[trigger].corona || []
-          prop.userData[trigger].corona.push({
+          push('corona', {
             texture: cmd.resource,
             size: cmd.size,
             targetName: cmd.targetName
           })
           break
         case 'examine':
-          prop.userData[trigger].examine = true
+          action['examine'] = true
           break
         case 'light':
-          prop.userData[trigger].light = prop.userData[trigger].light || []
-          prop.userData[trigger].light.push({
+          push('light', {
             color: cmd.color
               ? rgbToHex(cmd.color.r, cmd.color.g, cmd.color.b)
               : COLORS.white,
@@ -312,15 +313,10 @@ export class PropActionService {
           })
           break
         case 'media':
-          prop.userData[trigger].media = prop.userData[trigger].media || []
-          prop.userData[trigger].media.push({
-            url: cmd.url,
-            targetName: cmd.targetName
-          })
+          push('media', {url: cmd.url, targetName: cmd.targetName})
           break
         case 'move':
-          prop.userData[trigger].move = prop.userData[trigger].move || []
-          prop.userData[trigger].move.push({
+          push('move', {
             distance: cmd.distance,
             time: cmd.time || 1,
             loop: cmd.loop || false,
@@ -333,14 +329,13 @@ export class PropActionService {
           })
           break
         case 'name':
-          prop.userData[trigger].name = cmd.targetName
+          action['name'] = cmd.targetName
           break
         case 'noise':
-          prop.userData[trigger].noise = {url: cmd.resource}
+          action['noise'] = {url: cmd.resource}
           break
         case 'rotate':
-          prop.userData[trigger].rotate = prop.userData[trigger].rotate || []
-          prop.userData[trigger].rotate.push({
+          push('rotate', {
             speed: cmd.speed,
             time: cmd.time || null,
             loop: cmd.loop || false,
@@ -353,8 +348,7 @@ export class PropActionService {
           })
           break
         case 'sign':
-          prop.userData[trigger].sign = prop.userData[trigger].sign || []
-          prop.userData[trigger].sign.push({
+          push('sign', {
             text: cmd.text,
             color: cmd.color,
             bcolor: cmd.bcolor,
@@ -362,63 +356,41 @@ export class PropActionService {
           })
           break
         case 'solid':
-          prop.userData[trigger].solid = prop.userData[trigger].solid || []
-          prop.userData[trigger].solid.push({
-            value: cmd.value,
-            targetName: cmd.targetName
-          })
+          push('solid', {value: cmd.value, targetName: cmd.targetName})
           break
         case 'sound':
-          prop.userData[trigger].sound = prop.userData[trigger].sound || []
-          prop.userData[trigger].sound.push({
-            url: cmd.resource,
-            targetName: cmd.targetName
-          })
+          push('sound', {url: cmd.resource, targetName: cmd.targetName})
           break
         case 'picture':
-          prop.userData[trigger].picture = prop.userData[trigger].picture || []
-          prop.userData[trigger].picture.push({
-            url: cmd.resource,
-            targetName: cmd.targetName
-          })
+          push('picture', {url: cmd.resource, targetName: cmd.targetName})
           break
         case 'texture':
-          prop.userData[trigger].texture = prop.userData[trigger].texture || []
-          prop.userData[trigger].texture.push({
-            texture:
-              cmd.texture != null && cmd.texture.lastIndexOf('.') !== -1
-                ? cmd.texture.substring(0, cmd.texture.lastIndexOf('.'))
-                : cmd.texture,
-            mask:
-              typeof cmd.mask === 'string' && cmd.mask.lastIndexOf('.') !== -1
-                ? cmd.mask.substring(0, cmd.mask.lastIndexOf('.'))
-                : cmd.mask,
+          push('texture', {
+            texture: cmd.texture != null ? stripExt(cmd.texture) : cmd.texture,
+            mask: typeof cmd.mask === 'string' ? stripExt(cmd.mask) : cmd.mask,
             tag: cmd.tag,
             targetName: cmd.targetName
           })
           break
         case 'url':
-          if (!['create', 'adone'].includes(trigger)) {
-            prop.userData[trigger].url = {address: cmd.resource}
+          if (allowNav) {
+            action['url'] = {address: cmd.resource}
           }
           break
-
         case 'teleport':
-          if (!['create', 'adone'].includes(trigger)) {
-            prop.userData[trigger].teleport = {...cmd.coordinates}
-            prop.userData[trigger].teleport.worldName = cmd.worldName ?? null
+          if (allowNav) {
+            action['teleport'] = {
+              ...cmd.coordinates,
+              worldName: cmd.worldName ?? null
+            }
           }
           break
         case 'visible':
-          prop.userData[trigger].visible = prop.userData[trigger].visible || []
-          prop.userData[trigger].visible.push({
-            value: cmd.value,
-            targetName: cmd.targetName
-          })
+          push('visible', {value: cmd.value, targetName: cmd.targetName})
           break
         case 'warp':
-          if (!['create', 'adone'].includes(trigger)) {
-            prop.userData[trigger].warp = {...cmd.coordinates}
+          if (allowNav) {
+            action['warp'] = {...cmd.coordinates}
           }
           break
         default:
@@ -472,7 +444,10 @@ export class PropActionService {
     }
     if (action.animate != null) {
       this.applyCommand(prop, action.animate, (target: Group, command) => {
-        target.userData.animate = JSON.parse(JSON.stringify(command))
+        target.userData.animate = {
+          ...command,
+          frameList: command.frameList ? [...command.frameList] : []
+        }
       })
     }
     if (action.astart != null) {
@@ -540,13 +515,13 @@ export class PropActionService {
     }
     if (action.light != null) {
       this.applyCommand(prop, action.light, (target: Group, command) => {
-        target.userData.light = JSON.parse(JSON.stringify(command))
+        target.userData.light = {...command}
       })
     }
     if (action.corona != null) {
       // Should ALWAYS be checked after light
       this.applyCommand(prop, action.corona, (target: Group, command) => {
-        target.userData.corona = JSON.parse(JSON.stringify(command))
+        target.userData.corona = {...command}
         this.makeCorona(target)
       })
     }
@@ -556,7 +531,10 @@ export class PropActionService {
     if (action.move != null) {
       this.applyCommand(prop, action.move, (target: Group, command) => {
         target.userData.animation = target.userData.animation || {}
-        target.userData.animation.move = JSON.parse(JSON.stringify(command))
+        target.userData.animation.move = {
+          ...command,
+          distance: command.distance ? {...command.distance} : undefined
+        }
         // Reset on show
         target.position
           .copy(target.userData.posOrig)
@@ -566,7 +544,10 @@ export class PropActionService {
     if (action.rotate != null) {
       this.applyCommand(prop, action.rotate, (target: Group, command) => {
         target.userData.animation = target.userData.animation || {}
-        target.userData.animation.rotate = JSON.parse(JSON.stringify(command))
+        target.userData.animation.rotate = {
+          ...command,
+          speed: command.speed ? {...command.speed} : undefined
+        }
         // Reset on show
         target.rotation.copy(target.userData.rotOrig)
       })
@@ -665,6 +646,13 @@ export class PropActionService {
     volume?: number
     type: string
   }) {
+    if (
+      data.type !== 'picture' &&
+      data.type !== 'noise' &&
+      data.type !== 'sound'
+    ) {
+      return EMPTY
+    }
     const url = environment.url.mediaArchive
       .replace('$1', encodeURIComponent(data.url))
       .replace(
@@ -674,39 +662,23 @@ export class PropActionService {
           .substring(0, 10)
           .replaceAll('-', '')
       )
-    switch (data.type) {
-      case 'picture':
-        return this.http.get(url).pipe(
-          tap((res: {url?: string}) => {
-            if (res?.url != null) {
-              // No fallback this time since we're already loading an archived picture
-              this.makePicture(data.prop, res.url, false)
-            }
-          })
-        )
-      case 'noise':
-        return this.http.get(url).pipe(
-          tap((res: {url?: string}) => {
-            if (res?.url != null) {
-              // No fallback this time since we're already loading an archived noise
-              this.makeNoise(data.prop, res.url, false)
-            }
-          })
-        )
-      case 'sound':
-        return this.http.get(url).pipe(
-          tap((res: {url?: string}) => {
-            if (res?.url != null) {
-              // We reset the bgUrl in order to treat the archive like a new sound
-              this.audioSvc.bgUrl = ''
-              // No fallback this time since we're already loading an archived sound
-              this.makeSound(data.prop, res.url, data.volume, false)
-            }
-          })
-        )
-      default:
-        return EMPTY
-    }
+    return this.http.get<{url?: string}>(url).pipe(
+      tap((res) => {
+        if (res?.url == null) {
+          return
+        }
+        // No fallback this time since we're already loading an archived media
+        if (data.type === 'picture') {
+          this.makePicture(data.prop, res.url, false)
+        } else if (data.type === 'noise') {
+          this.makeNoise(data.prop, res.url, false)
+        } else {
+          // Reset bgUrl to treat the archive like a new sound
+          this.audioSvc.bgUrl = ''
+          this.makeSound(data.prop, res.url, data.volume, false)
+        }
+      })
+    )
   }
 
   private cloneRwxMaterial(prev: MeshPhongMaterial, map: Texture) {
@@ -758,7 +730,6 @@ export class PropActionService {
         newMaterials[i] = mat
       }
       child.material = newMaterials
-      child.material.needsUpdate = true
     })
   }
 
@@ -876,7 +847,6 @@ export class PropActionService {
           this.disposePropMaterial(m)
           return curMat.threeMat
         })
-        child.material.needsUpdate = true
       } else if (child instanceof LineSegments && color != null) {
         this.saveOrigMaterial(child)
         const prevMat = child.material as LineBasicMaterial
@@ -1024,7 +994,10 @@ export class PropActionService {
   private hasTaggedMaterial(prop: Group, tag: string | number) {
     let hasTag = false
     prop.traverse((child: Object3D) => {
-      if (child instanceof Mesh && child.userData.taggedMaterials[tag]) {
+      if (hasTag) {
+        return
+      }
+      if (child instanceof Mesh && child.userData.taggedMaterials?.[tag]) {
         hasTag = true
       }
     })
