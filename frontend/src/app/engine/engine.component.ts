@@ -6,6 +6,7 @@ import {
   viewChild,
   ViewEncapsulation
 } from '@angular/core'
+import {SocketService} from '../network/socket.service'
 import {WorldService} from '../world/world.service'
 import {EngineService} from './engine.service'
 
@@ -22,11 +23,13 @@ export class EngineComponent implements OnInit {
   labelDesc = viewChild.required<ElementRef<HTMLDivElement>>('labelDesc')
 
   private readonly engineSvc = inject(EngineService)
+  private readonly socket = inject(SocketService)
   private readonly world = inject(WorldService)
   private readonly destroyRef = inject(DestroyRef)
 
   constructor() {
     this.destroyRef.onDestroy(() => {
+      this.socket.close()
       this.world.destroyWorld()
       this.engineSvc.clearScene()
       this.engineSvc.cancel()

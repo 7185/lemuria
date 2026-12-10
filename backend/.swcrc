@@ -4,6 +4,6 @@
     "target": "es2023"
   },
   "module": {
-    "type": "es6"
+    "type": "nodenext"
   }
 }

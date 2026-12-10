@@ -519,14 +519,41 @@ describe('RWXLoader', () => {
 
     const tex = new Texture()
     const texDispose = vi.spyOn(tex, 'dispose')
-    mgr.textureMap.set('tex_a', Promise.resolve(tex))
+    let resolveTex!: (t: Texture) => void
+    mgr.textureMap.set(
+      'tex_a',
+      new Promise<Texture | null>((resolve) => {
+        resolveTex = resolve
+      })
+    )
 
     mgr.clear()
+    mgr.animatedTextures.add(tex)
+    resolveTex(tex)
     await Promise.resolve()
 
     expect(matDispose).toHaveBeenCalledTimes(1)
     expect(texDispose).toHaveBeenCalledTimes(1)
     expect(mgr.threeMaterialMap.size).toBe(0)
     expect(mgr.textureMap.size).toBe(0)
+    expect(mgr.animatedTextures.size).toBe(0)
+  })
+
+  it('respects allowURLs and own extensions for normal and specular maps', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {
+      // suppress expected error log
+    })
+    const mgr = new RWXMaterialManager('/textures', {allowURLs: false})
+    const rwxMat = new RWXMaterial()
+    rwxMat.texture = 'albedo.png'
+    rwxMat.normalMap = 'https://example.com/norm.png'
+    rwxMat.specularMap = 'spec_map'
+    mgr.addRWXMaterial(rwxMat)
+
+    const keys = [...mgr.textureMap.keys()]
+    expect(keys.some((k) => k.startsWith('norm_'))).toBe(false)
+    expect(keys.some((k) => k.includes('/textures/spec_map.jpg'))).toBe(true)
+    expect(errorSpy).toHaveBeenCalled()
+    errorSpy.mockRestore()
   })
 })

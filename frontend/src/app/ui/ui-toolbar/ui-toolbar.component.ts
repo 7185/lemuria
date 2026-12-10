@@ -132,7 +132,7 @@ export class UiToolbarComponent {
     })
     toObservable(this.authSvc.getLogged()).subscribe((u) => {
       this.userId.set(u.id)
-      if (u.id == null) return
+      if (!u.id) return
       this.worldSvc
         .getWorlds()
         .subscribe((w: {id: number; name: string; users: number}[]) => {

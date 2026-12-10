@@ -1,4 +1,4 @@
-import type {HttpInterceptorFn, HttpResponse} from '@angular/common/http'
+import type {HttpInterceptorFn} from '@angular/common/http'
 import {HttpErrorResponse} from '@angular/common/http'
 import {inject} from '@angular/core'
 import {catchError, EMPTY, mergeMap, throwError} from 'rxjs'
@@ -35,11 +35,5 @@ const renewCookie = (authSvc: AuthService) => {
     authSvc.logout().subscribe()
     return EMPTY
   }
-  authSvc.expiration = Math.floor(new Date().getTime() / 1000) + 36000
-  return authSvc.renewSession().pipe(
-    catchError((refreshError: HttpResponse<unknown>) => {
-      authSvc.logout().subscribe()
-      return throwError(() => refreshError)
-    })
-  )
+  return authSvc.renewSession()
 }

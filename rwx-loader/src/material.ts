@@ -106,6 +106,30 @@ function buildTexture(
   return texture
 }
 
+function resolveOptionalTexturePath(
+  name: string | null,
+  folder: string,
+  defaultExtension: string,
+  allowURLs: boolean
+): string | null {
+  if (name == null) {
+    return null
+  }
+  const isUrl = urlRegex.test(name)
+  if (isUrl && !allowURLs) {
+    console.error(
+      `Full URLs not allowed for texture and mask paths, skipping ${name}`
+    )
+    return null
+  }
+  if (isUrl) {
+    return name
+  }
+  return extensionRegex.test(name)
+    ? `${folder}/${name}`
+    : `${folder}/${name}${defaultExtension}`
+}
+
 function loadBitmap(
   path: string,
   build: (bitmap: ImageBitmap) => Texture | null
@@ -332,11 +356,13 @@ export function applyTextureToMat(
     )
   }
 
-  if (normalName != null) {
-    const normalPath = urlRegex.test(normalName)
-      ? normalName
-      : `${folder}/${normalName}${resolvedTextureExt}`
-
+  const normalPath = resolveOptionalTexturePath(
+    normalName,
+    folder,
+    textureExtension,
+    allowURLs
+  )
+  if (normalPath != null) {
     loadCachedTexture(
       `norm_${normalPath}_${textureWrapping}`,
       textureMap,
@@ -352,11 +378,13 @@ export function applyTextureToMat(
     )
   }
 
-  if (specularName != null) {
-    const specularPath = urlRegex.test(specularName)
-      ? specularName
-      : `${folder}/${specularName}${resolvedTextureExt}`
-
+  const specularPath = resolveOptionalTexturePath(
+    specularName,
+    folder,
+    textureExtension,
+    allowURLs
+  )
+  if (specularPath != null) {
     loadCachedTexture(
       `spec_${specularPath}_${textureWrapping}`,
       textureMap,
@@ -629,7 +657,10 @@ export class RWXMaterialManager {
     this.threeMaterialMap.clear()
     for (const texPromise of this.textureMap.values()) {
       texPromise.then((texture) => {
-        texture?.dispose()
+        if (texture) {
+          this.animatedTextures.delete(texture)
+          texture.dispose()
+        }
       })
     }
     this.textureMap.clear()

@@ -621,11 +621,14 @@ class ActionVisitor extends BaseActionVisitor {
     const commandMap = new Map<string, object>()
     for (const command of commands) {
       if (command != null && Object.keys(command).length) {
-        // If targetName is present, duplicate commands are allowed
+        // If targetName or tag is present, duplicate commands are allowed
         // (except for the name command)
         let key = command.commandType
         if (key !== 'name' && command.targetName != null) {
-          key += command.targetName
+          key += `:${command.targetName}`
+        }
+        if (command.tag != null) {
+          key += `#${command.tag}`
         }
         commandMap.set(key, command)
       }

@@ -15,7 +15,7 @@
   },
   "license": "MIT",
   "dependencies": {
-    "chevrotain": "^13.2.0"
+    "chevrotain": "^13.3.0"
   },
   "devDependencies": {
     "@swc/core": "^1.16.30",

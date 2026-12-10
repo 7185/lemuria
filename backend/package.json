@@ -32,7 +32,7 @@
     "@nestjs/platform-node": "^12.6.3",
     "@nestjs/platform-ws": "^12.6.3",
     "@nestjs/serve-static": "^12.1.1",
-    "@nestjs/terminus": "^12.2.0",
+    "@nestjs/terminus": "^12.2.1",
     "@nestjs/websockets": "^12.6.3",
     "axios": "^1.22.0",
     "better-sqlite3": "^13.2.0",
@@ -45,7 +45,7 @@
     "pino-pretty": "^13.2.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
-    "ws": "^8.23.1"
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.15",
@@ -61,7 +61,6 @@
     "jiti": "^2.7.0",
     "source-map-support": "^0.5.21",
     "supertest": "^7.3.2",
-    "ts-loader": "^9.6.2",
     "ts-node": "^10.9.2",
     "tsconfig-paths": "4.2.0",
     "unplugin-swc": "^2.0.0",

@@ -1,9 +1,10 @@
 import type {HttpResponse} from '@angular/common/http'
+import type {Observable} from 'rxjs'
 import {HttpHeaders} from '@angular/common/http'
 import {HttpClient} from '@angular/common/http'
 import {computed, inject, Service, signal} from '@angular/core'
 import {Router} from '@angular/router'
-import {catchError, tap, throwError} from 'rxjs'
+import {catchError, EMPTY, finalize, shareReplay, tap, throwError} from 'rxjs'
 import {environment} from '../../environments/environment'
 import {SettingsService} from '../settings/settings.service'
 import {User} from '../user/user.model'
@@ -18,6 +19,7 @@ export class AuthService {
 
   private readonly router = inject(Router)
   private readonly settings = inject(SettingsService)
+  private renewObs: Observable<unknown> | null = null
   #expiration = signal(this.settings.get('expiration') ?? 0)
 
   get expiration(): number {
@@ -48,7 +50,8 @@ export class AuthService {
   logout() {
     this.expiration = 0
     return this.http.delete(`${this.baseUrl}/auth/`).pipe(
-      tap(() => {
+      catchError(() => EMPTY),
+      finalize(() => {
         this.userLogged.set(new User())
         this.router.navigate(['login'])
       })
@@ -66,11 +69,26 @@ export class AuthService {
   }
 
   renewSession() {
+    if (this.renewObs) {
+      return this.renewObs
+    }
     this.expiration = Math.floor(Date.now() / 1000) + 36000
     const headers = new HttpHeaders().set(
       'X-CSRF-TOKEN',
       getCookie(environment.csrf.renew)
     )
-    return this.http.post(`${this.baseUrl}/auth/renew`, null, {headers})
+    this.renewObs = this.http
+      .post(`${this.baseUrl}/auth/renew`, null, {headers})
+      .pipe(
+        catchError((error: HttpResponse<unknown>) => {
+          this.logout().subscribe()
+          return throwError(() => error)
+        }),
+        finalize(() => {
+          this.renewObs = null
+        }),
+        shareReplay(1)
+      )
+    return this.renewObs
   }
 }

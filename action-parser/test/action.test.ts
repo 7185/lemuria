@@ -1056,3 +1056,24 @@ test('teleport and warp reject NaN coords and clear worldName on invalid coords'
   expect(parser.parse('bump warp + -')).toStrictEqual({})
   expect(parser.parse('bump warp n e')).toStrictEqual({})
 })
+
+test('preserves duplicate commands targeting distinct tags', () => {
+  expect(
+    parser.parse(
+      'create texture tex1 tag=1, texture tex2 tag=2, texture tex3 tag=1'
+    )
+  ).toStrictEqual({
+    create: [
+      {
+        commandType: 'texture',
+        texture: 'tex3',
+        tag: '1'
+      },
+      {
+        commandType: 'texture',
+        texture: 'tex2',
+        tag: '2'
+      }
+    ]
+  })
+})
