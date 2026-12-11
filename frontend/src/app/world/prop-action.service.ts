@@ -223,10 +223,7 @@ export class PropActionService {
   }
 
   private disposePropMaterial(mat: Material) {
-    const idx = this.propSvc.animatedPictures.indexOf(mat as MeshPhongMaterial)
-    if (idx !== -1) {
-      this.propSvc.animatedPictures.splice(idx, 1)
-    }
+    this.propSvc.animatedPictures.delete(mat as MeshPhongMaterial)
     disposeMaterial(mat, true)
   }
 
@@ -761,7 +758,7 @@ export class PropActionService {
         }
         picture.offset.y = 1 - yHeight
         picture.repeat.set(1, yHeight)
-        this.propSvc.animatedPictures.push(mat)
+        this.propSvc.animatedPictures.add(mat)
       }
       return mat
     })

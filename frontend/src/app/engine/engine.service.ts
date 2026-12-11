@@ -34,7 +34,6 @@ import {DEG} from '../utils/constants'
 import {
   disposeGroupGeometries,
   disposeGroupMaterials,
-  getMeshes,
   ZERO_VEC
 } from '../utils/three'
 import {radNormalized} from '../utils/utils'
@@ -82,7 +81,6 @@ export class EngineService {
   compassSignal = signal({pos: {x: 0, y: 0, z: 0}, theta: 0})
   fps = signal(0)
   maxFps = signal(60)
-  texturesAnimation = signal(0)
   playerPosition = signal({x: 0, y: 0, z: 0})
 
   private readonly inputSysSvc = inject(InputSystemService)
@@ -97,6 +95,7 @@ export class EngineService {
   private terrain: Group
   private water: Group
   private chunkLODMap = new Map<string, LOD>()
+  private nearestChunks: LOD[] = []
   private compass = new Spherical()
   private canvas: HTMLCanvasElement
   private renderer: WebGLRenderer
@@ -316,7 +315,6 @@ export class EngineService {
     this.skySvc.group.removeFromParent()
     this.lightingSvc.group.removeFromParent()
     this.player.entity.removeFromParent()
-    this.player.avatar.clear()
     this.player.setPos({x: 0, y: 0, z: 0}, 0)
 
     for (const child of [...this.worldNode.children]) {
@@ -421,6 +419,10 @@ export class EngineService {
       chunk
     )
     this.pointerDirty = true
+  }
+
+  getChunkLOD(x: number, z: number): LOD | undefined {
+    return this.chunkLODMap.get(`${x}_${z}`)
   }
 
   setChunksDistance(meters: number) {
@@ -640,15 +642,16 @@ export class EngineService {
   }
 
   getNearestChunks(): LOD[] {
-    return nearestChunkPattern
-      .map((offset) =>
-        this.chunkLODMap.get(
-          `${this.currentChunk[0] + offset.x}_${
-            this.currentChunk[1] + offset.z
-          }`
-        )
+    this.nearestChunks.length = 0
+    for (const offset of nearestChunkPattern) {
+      const lod = this.chunkLODMap.get(
+        `${this.currentChunk[0] + offset.x}_${this.currentChunk[1] + offset.z}`
       )
-      .filter((lod) => lod !== undefined)
+      if (lod !== undefined) {
+        this.nearestChunks.push(lod)
+      }
+    }
+    return this.nearestChunks
   }
 
   private handleHiddenProp(group: Group) {
@@ -766,7 +769,9 @@ export class EngineService {
     if (this.deltaFps < frameInterval * 0.9) {
       return
     }
-    this.fps.set(Math.round(1 / this.deltaFps))
+    if (environment.debug) {
+      this.fps.set(Math.round(1 / this.deltaFps))
+    }
     this.deltaSinceLastFrame = Math.min(this.deltaFps, 0.1)
     this.deltaFps %= frameInterval
     this.renderer.clear()
@@ -780,7 +785,7 @@ export class EngineService {
     }
 
     if (this.animationElapsed > 0.1) {
-      this.texturesAnimation.set(this.frameId)
+      this.propSvc.texturesNextFrame()
       this.animationElapsed = 0
     } else {
       this.animationElapsed += this.deltaSinceLastFrame
@@ -996,25 +1001,32 @@ export class EngineService {
   }
 
   private updateSound() {
-    const heard: {dist: number; obj: Group}[] = []
-    this.sonicObjects.forEach((obj) => {
+    if (this.sonicObjects.size === 0) {
+      if (this.audioSvc.bgUrl) {
+        this.audioSvc.stopSound()
+      }
+      return
+    }
+    let closestObj: Group | null = null
+    let minDist = Infinity
+    for (const obj of this.sonicObjects) {
       if (!obj.parent!.visible) {
-        return
+        continue
       }
       this.tmpObjPos.copy(obj.position).add(obj.parent!.parent!.position)
-      heard.push({
-        dist: this.player.position.distanceToSquared(this.tmpObjPos),
-        obj: obj
-      })
-    })
-    heard.sort((a, b) => a.dist - b.dist)
-    if (heard.length) {
+      const dist = this.player.position.distanceToSquared(this.tmpObjPos)
+      if (dist < minDist) {
+        minDist = dist
+        closestObj = obj
+      }
+    }
+    if (closestObj != null) {
       this.propActionSvc.makeSound(
-        heard[0].obj,
-        heard[0].obj.userData.sound,
-        Math.max(0, 1 - Math.sqrt(heard[0].dist) / 200)
+        closestObj,
+        closestObj.userData.sound,
+        Math.max(0, 1 - Math.sqrt(minDist) / 200)
       )
-    } else {
+    } else if (this.audioSvc.bgUrl) {
       this.audioSvc.stopSound()
     }
   }
@@ -1058,14 +1070,19 @@ export class EngineService {
 
     // compass
     this.compass.setFromVector3(this.cameraDirection)
-    this.compassSignal.set({
-      pos: {
-        x: Math.round(this.player.position.x * 100) / 100,
-        y: Math.round(this.player.position.y * 100) / 100,
-        z: Math.round(this.player.position.z * 100) / 100
-      },
-      theta: this.yaw
-    })
+    const cx = Math.round(this.player.position.x * 100) / 100
+    const cy = Math.round(this.player.position.y * 100) / 100
+    const cz = Math.round(this.player.position.z * 100) / 100
+    const theta = this.yaw
+    const prev = this.compassSignal()
+    if (
+      cx !== prev.pos.x ||
+      cy !== prev.pos.y ||
+      cz !== prev.pos.z ||
+      theta !== prev.theta
+    ) {
+      this.compassSignal.set({pos: {x: cx, y: cy, z: cz}, theta})
+    }
   }
 
   private alignSprite(prop: Group, axisAlignment: string) {
@@ -1147,22 +1164,31 @@ export class EngineService {
     this.raycaster.set(this.cameraPosition, this.tmpCamToSprite)
     this.raycaster.far = distance
 
-    // Ignore sprites and the corona's own prop
-    const ignoreList = getMeshes(corona.parent!)
-    const intersects = this.raycaster
-      .intersectObjects(targets, true)
-      .filter(
-        (intersect) =>
-          intersect.object instanceof Mesh &&
-          !ignoreList.includes(intersect.object)
-      )
-
+    const intersects = this.raycaster.intersectObjects(targets, true)
     this.raycaster.far = Infinity
 
-    const closestIntersection = intersects[0]
+    // Ignore non-meshes and the corona's own prop
+    for (const intersect of intersects) {
+      if (
+        !(intersect.object instanceof Mesh) ||
+        this.isDescendantOf(intersect.object, corona.parent!)
+      ) {
+        continue
+      }
+      return intersect.distance >= distance
+    }
+    return true
+  }
 
-    // Check if there is an intersection and it is in front of the sprite
-    return !closestIntersection || closestIntersection.distance >= distance
+  private isDescendantOf(obj: Object3D, ancestor: Object3D): boolean {
+    let cur: Object3D | null = obj
+    while (cur != null) {
+      if (cur === ancestor) {
+        return true
+      }
+      cur = cur.parent
+    }
+    return false
   }
 
   private setBuildMode(enabled: boolean) {

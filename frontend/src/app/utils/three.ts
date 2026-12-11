@@ -28,27 +28,6 @@ export const getObjectsByUserData = (
 }
 
 /**
- * Get all children objects recursively
- * @param object Object3D to traverse
- * @param children Array of the children (empty by default)
- * @returns Array of children
- */
-export const getMeshes = (object: Object3D, children: Mesh[] = []) => {
-  if (object instanceof Mesh) {
-    children.push(object)
-  }
-  object.children.forEach((child) => {
-    if (child instanceof Mesh) {
-      children.push(child)
-    }
-    if (child.children.length > 0) {
-      getMeshes(child, children)
-    }
-  })
-  return children
-}
-
-/**
  * Dispose the material and its textures
  * @param material Material to dispose of
  * @param ownedOnly When true, only dispose per-instance materials marked with userData.owned

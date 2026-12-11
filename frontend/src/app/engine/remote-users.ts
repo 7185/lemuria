@@ -16,12 +16,12 @@ export class RemoteUsers {
   private readonly userSvc = inject(UserService)
   private labelRenderer: CSS2DRenderer
   private labelScene = new Scene()
-  private labelMap = new Map<string, CSS2DObject>()
+  private userMap = new Map<string, {group: Group; label: CSS2DObject}>()
   private tmpPrevUserPos = new Vector3()
 
   initLabels(labelZone: HTMLDivElement) {
     this.labelScene = new Scene()
-    this.labelMap.clear()
+    this.userMap.clear()
     this.labelRenderer = new CSS2DRenderer({element: labelZone})
     this.labelRenderer.setSize(globalThis.innerWidth, globalThis.innerHeight)
   }
@@ -41,16 +41,16 @@ export class RemoteUsers {
     div.textContent = user?.name ?? ''
 
     const label = new CSS2DObject(div)
-    this.labelMap.set(group.name, label)
+    this.userMap.set(group.name, {group, label})
     this.labelScene.add(label)
     this.node.add(group)
   }
 
   remove(group: Group) {
-    const label = this.labelMap.get(group.name)
-    if (label != null) {
-      this.labelScene.remove(label)
-      this.labelMap.delete(group.name)
+    const entry = this.userMap.get(group.name)
+    if (entry != null) {
+      this.labelScene.remove(entry.label)
+      this.userMap.delete(group.name)
     }
     disposeGroupMaterials(group, true)
     this.node.remove(group)
@@ -68,10 +68,11 @@ export class RemoteUsers {
 
   update(delta: number) {
     for (const u of this.userSvc.userList()) {
-      const user = this.node.getObjectByName(u.id)
-      if (user == null) {
+      const entry = this.userMap.get(u.id)
+      if (entry == null) {
         continue
       }
+      const {group: user, label} = entry
       u.completion = Math.min(1, u.completion + delta / 0.2)
       this.tmpPrevUserPos.copy(user.position)
       user.position.set(
@@ -96,13 +97,8 @@ export class RemoteUsers {
       if (animation?.animate(delta, u.state, u.gesture, velocity)) {
         u.gesture = null
       }
-      // Labels
-      const div = this.labelMap.get(user.name)
-      if (div == null) {
-        continue
-      }
-      div.position.copy(user.position)
-      div.position.y += user.userData.height ?? 0
+      label.position.copy(user.position)
+      label.position.y += user.userData.height ?? 0
     }
   }
 }

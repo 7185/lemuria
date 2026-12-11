@@ -77,7 +77,9 @@ export class TerrainService {
   private waterTopGeom: PlaneGeometry | null = null
   private waterBottomMaterials: MeshLambertMaterial[] = []
   private waterTopMaterials: MeshLambertMaterial[] = []
+  private waterPages = new Set<string>()
   private loadingPages = new Set<string>()
+  private lastPageKey = ''
 
   constructor() {
     this.buildSvc.cellControl.subscribe(({action, cameraDirection}) => {
@@ -126,12 +128,15 @@ export class TerrainService {
       }
       this.waterTopMaterials = []
       this.waterBottomMaterials = []
+      this.waterPages.clear()
       this.water = null
+      this.lastPageKey = ''
     }
     if (!water?.enabled) {
       this.lightingSvc.waterFog.update((f) => ({...f, enabled: false}))
       return
     }
+    this.lastPageKey = ''
 
     const color = rgbToHex(
       ...((water.color || [0, 255, 255]) as [number, number, number])
@@ -254,6 +259,7 @@ export class TerrainService {
     this.terrainMaterials.forEach((mat) => disposeMaterial(mat))
     this.terrainMaterials = []
     this.loadingPages.clear()
+    this.lastPageKey = ''
     if (!terrain?.enabled) {
       this.terrain = null
       return
@@ -261,6 +267,7 @@ export class TerrainService {
 
     const terrainGroup = new Group()
     terrainGroup.name = 'terrain'
+    terrainGroup.userData.pageMap = new Map<string, Mesh>()
     this.terrain = terrainGroup
 
     const textureObservables: Observable<Texture | null>[] = []
@@ -379,6 +386,9 @@ flat varying vec2 vCellOrigin;`
     radius: number,
     worldId: number
   ) {
+    if (this.terrain == null && this.water == null) {
+      return
+    }
     // Since the pages are centered, we need to add an offset
     const centerOffset = (TERRAIN_PAGE_SIZE * 10) / 2
     const pageX: number = Math.floor(
@@ -387,6 +397,11 @@ flat varying vec2 vCellOrigin;`
     const pageZ: number = Math.floor(
       (playerZ + centerOffset) / (TERRAIN_PAGE_SIZE * 10)
     )
+    const checkKey = `${worldId}_${pageX}_${pageZ}_${radius}`
+    if (this.lastPageKey === checkKey) {
+      return
+    }
+    this.lastPageKey = checkKey
 
     const pages: [number, number][] = []
     for (let i = -radius; i <= radius; i++) {
@@ -396,30 +411,27 @@ flat varying vec2 vCellOrigin;`
     }
 
     pages.sort((a, b) => {
-      const distanceA: number = Math.sqrt(
-        (a[0] - pageX) ** 2 + (a[1] - pageZ) ** 2
-      )
-      const distanceB: number = Math.sqrt(
-        (b[0] - pageX) ** 2 + (b[1] - pageZ) ** 2
-      )
-      return distanceA - distanceB
+      const distSqA = (a[0] - pageX) ** 2 + (a[1] - pageZ) ** 2
+      const distSqB = (b[0] - pageX) ** 2 + (b[1] - pageZ) ** 2
+      return distSqA - distSqB
     })
 
-    pages.forEach((page) => {
+    const pageMap = this.terrain?.userData.pageMap as
+      | Map<string, Mesh>
+      | undefined
+    for (const [px, pz] of pages) {
+      const key = `${px}_${pz}`
       if (
-        !this.terrain?.children?.find(
-          (m) => m.name === `${page[0]}_${page[1]}`
-        ) &&
-        !this.loadingPages.has(`${page[0]}_${page[1]}`)
+        this.terrain != null &&
+        !pageMap?.has(key) &&
+        !this.loadingPages.has(key)
       ) {
-        this.setTerrainPage(page[0], page[1], worldId)
+        this.setTerrainPage(px, pz, worldId)
       }
-      if (
-        !this.water?.children?.find((m) => m.name === `${page[0]}_${page[1]}`)
-      ) {
-        this.setWaterPage(page[0], page[1])
+      if (this.water != null && !this.waterPages.has(key)) {
+        this.setWaterPage(px, pz)
       }
-    })
+    }
   }
 
   private setTerrainPage(xPage: number, zPage: number, worldId: number) {
@@ -481,6 +493,10 @@ flat varying vec2 vCellOrigin;`
           zPage * TERRAIN_PAGE_SIZE * 10
         )
         this.terrain!.add(terrainMesh)
+        ;(this.terrain!.userData.pageMap as Map<string, Mesh>).set(
+          pageKey,
+          terrainMesh
+        )
         this.fixPageGaps(terrainMesh, xPage, zPage)
       })
   }
@@ -796,7 +812,9 @@ flat varying vec2 vCellOrigin;`
   }
 
   private getPage(xPage: number, zPage: number) {
-    return this.terrain!.getObjectByName(`${xPage}_${zPage}`) as Mesh
+    return (
+      this.terrain?.userData.pageMap as Map<string, Mesh> | undefined
+    )?.get(`${xPage}_${zPage}`)
   }
 
   /**
@@ -902,6 +920,7 @@ flat varying vec2 vCellOrigin;`
       zPage * TERRAIN_PAGE_SIZE * 10
     )
     this.water.add(waterPage)
+    this.waterPages.add(waterPage.name)
   }
 
   private refitTerrainBVH(terrainMesh: Mesh) {

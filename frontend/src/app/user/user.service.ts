@@ -10,51 +10,53 @@ export class UserService {
   avatarChanged = new Subject<User>()
 
   private readonly authSvc = inject(AuthService)
+  private userMap = new Map<string, User>()
 
   getUser(id: string) {
-    return this.userList().find((user) => user.id === id) ?? new User()
+    return this.userMap.get(id) ?? new User()
   }
 
   clearList() {
+    this.userMap.clear()
     this.userList.set([])
   }
 
   refreshList(list: User[]) {
-    // Remove unlisted users
-    const newList = this.userList().filter((u) =>
-      list.map((c) => c.id).includes(u.id)
-    )
+    const nextMap = new Map<string, User>()
+    const newList: User[] = []
     for (const u of list) {
-      // Still update world for listed users
-      const existingUser = this.getUser(u.id)
-      if (existingUser.id) {
-        existingUser.world = u.world
+      const existing = this.userMap.get(u.id)
+      if (existing != null) {
+        existing.world = u.world
+        nextMap.set(u.id, existing)
+        newList.push(existing)
         continue
       }
-      newList.push(
-        new User({
-          id: u.id,
-          name: u.name,
-          avatar: u.avatar,
-          world: u.world,
-          x: u.x ?? 0,
-          y: u.y ?? 0,
-          z: u.z ?? 0,
-          roll: u.roll ?? 0,
-          yaw: u.yaw ?? 0,
-          pitch: u.pitch ?? 0,
-          oldX: u.x ?? 0,
-          oldY: u.y ?? 0,
-          oldZ: u.z ?? 0,
-          oldRoll: u.roll ?? 0,
-          oldYaw: u.yaw ?? 0,
-          oldPitch: u.pitch ?? 0,
-          state: u.state ?? 'idle',
-          gesture: u.gesture ?? null
-        })
-      )
+      const created = new User({
+        id: u.id,
+        name: u.name,
+        avatar: u.avatar,
+        world: u.world,
+        x: u.x ?? 0,
+        y: u.y ?? 0,
+        z: u.z ?? 0,
+        roll: u.roll ?? 0,
+        yaw: u.yaw ?? 0,
+        pitch: u.pitch ?? 0,
+        oldX: u.x ?? 0,
+        oldY: u.y ?? 0,
+        oldZ: u.z ?? 0,
+        oldRoll: u.roll ?? 0,
+        oldYaw: u.yaw ?? 0,
+        oldPitch: u.pitch ?? 0,
+        state: u.state ?? 'idle',
+        gesture: u.gesture ?? null
+      })
+      nextMap.set(u.id, created)
+      newList.push(created)
     }
-    this.userList.set([...newList])
+    this.userMap = nextMap
+    this.userList.set(newList)
   }
 
   setAvatar(userId: string, avatarId: number) {

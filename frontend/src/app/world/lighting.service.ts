@@ -2,7 +2,6 @@ import type {Vector3Like} from 'three'
 import {effect, Service, signal} from '@angular/core'
 import {
   AmbientLight,
-  Color,
   DirectionalLight,
   Fog,
   Group,
@@ -89,7 +88,7 @@ export class LightingService {
   }
 
   set ambLightColor(color: number) {
-    this.light.color = new Color(color)
+    this.light.color.setHex(color)
   }
 
   get dirLightColor(): number {
@@ -97,7 +96,7 @@ export class LightingService {
   }
 
   set dirLightColor(color: number) {
-    this.dirLight.color = new Color(color)
+    this.dirLight.color.setHex(color)
   }
 
   get dirLightTarget(): number[] {
@@ -137,44 +136,53 @@ export class LightingService {
     )
   }
 
-  updatePointLights(playerPos: Vector3, litObjects: Iterable<Group>) {
-    const seen: {dist: number; obj: Group; pos: Vector3Like}[] = []
+  updatePointLights(playerPos: Vector3, litObjects: Set<Group>) {
+    if (this.pointLights.length === 0) {
+      return
+    }
+    if (litObjects.size === 0) {
+      for (const light of this.pointLights) {
+        if (light.intensity !== 0) {
+          light.intensity = 0
+        }
+      }
+      return
+    }
+
+    const seen: {dist: number; obj: Group; x: number; y: number; z: number}[] =
+      []
     for (const obj of litObjects) {
       this.tmpObjPos.copy(obj.position).add(obj.parent!.parent!.position)
       seen.push({
         dist: playerPos.distanceToSquared(this.tmpObjPos),
         obj,
-        pos: {x: this.tmpObjPos.x, y: this.tmpObjPos.y, z: this.tmpObjPos.z}
+        x: this.tmpObjPos.x,
+        y: this.tmpObjPos.y,
+        z: this.tmpObjPos.z
       })
     }
-
     seen.sort((a, b) => a.dist - b.dist)
-    const toLit = seen.slice(0, this.pointLights.length)
 
     const now = Date.now()
-    this.pointLights.forEach((light, index) => {
-      light.position.set(0, 0, 0)
-      light.intensity = 0
-      light.decay = 0.2
-      light.distance = 0.01
-      light.color.set(COLORS.white)
-      light.castShadow = false
-
-      const prop = toLit[index]
-      if (prop?.obj == null) {
-        return
+    for (let i = 0; i < this.pointLights.length; i++) {
+      const light = this.pointLights[i]
+      const prop = seen[i]
+      if (prop == null) {
+        if (light.intensity !== 0) {
+          light.intensity = 0
+        }
+        continue
       }
-      const rnd = Math.random()
       const fxFn = lightFxMap[prop.obj.userData.light?.fx]
-      const fx = fxFn ? fxFn(now, rnd) : 1
+      const fx = fxFn ? fxFn(now, Math.random()) : 1
       if (prop.obj.userData.coronaObj?.visible) {
         prop.obj.userData.coronaObj.material.opacity = fx
       }
-      light.position.set(prop.pos.x, prop.pos.y, prop.pos.z)
+      light.position.set(prop.x, prop.y, prop.z)
       light.color.set(prop.obj.userData.light?.color ?? COLORS.white)
       light.intensity = 2.5 * fx * (prop.obj.userData.light?.brightness ?? 0.5)
       light.distance = prop.obj.userData.light?.radius ?? 10
-    })
+    }
   }
 
   private refreshLights(length: number) {
@@ -184,7 +192,8 @@ export class LightingService {
       light.dispose()
     }
     while (this.pointLights.length < length) {
-      const light = new PointLight(0, 0)
+      const light = new PointLight(COLORS.white, 0, 0.01, 0.2)
+      light.castShadow = false
       this.pointLights.push(light)
       this.group.add(light)
     }

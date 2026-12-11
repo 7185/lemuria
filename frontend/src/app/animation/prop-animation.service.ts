@@ -7,9 +7,11 @@ import {X_AXIS, Y_AXIS, Z_AXIS} from '../utils/three'
 export class PropAnimationService {
   animateProps(props: Set<Group>, delta: number) {
     for (const prop of props) {
-      this.moveProp(prop, delta)
-      this.rotateProp(prop, delta)
-      prop.updateMatrix()
+      const moved = this.moveProp(prop, delta)
+      const rotated = this.rotateProp(prop, delta)
+      if (moved || rotated) {
+        prop.updateMatrix()
+      }
       if (
         prop.userData.animation?.move == null &&
         prop.userData.animation?.rotate == null
@@ -47,15 +49,15 @@ export class PropAnimationService {
     }
   }
 
-  moveProp(prop: Group, delta: number) {
+  moveProp(prop: Group, delta: number): boolean {
     const moveData = prop.userData.animation.move
     if (moveData == null) {
-      return
+      return false
     }
     if (moveData.waiting > 0) {
       // We're still waiting
       moveData.waiting -= delta
-      return
+      return false
     }
     // Update position
     // If reset is set, we have to do the move twice so we force the direction here
@@ -81,7 +83,7 @@ export class PropAnimationService {
         if (!moveData.loop) {
           // No loop and way back is done, so all is done
           prop.userData.animation.move = undefined
-          return
+          return true
         }
         // Move is complete for this loop so we can force the initial position back to avoid drifting issues
         prop.position
@@ -93,31 +95,30 @@ export class PropAnimationService {
       // Add a wait time before starting the way back
       moveData.waiting = moveData.wait
     }
+    return true
   }
 
-  rotateProp(prop: Group, delta: number) {
+  rotateProp(prop: Group, delta: number): boolean {
     const rotateData = prop.userData.animation.rotate
     if (rotateData == null) {
-      return
+      return false
     }
     if (rotateData.waiting > 0) {
       // We're still waiting
       rotateData.waiting -= delta
-      return
+      return false
     }
     // Update rotation
-    prop.rotateOnAxis(
-      Y_AXIS,
-      rotateData.speed.y * RPM * delta * rotateData.direction
-    )
-    prop.rotateOnAxis(
-      Z_AXIS,
-      rotateData.speed.z * RPM * delta * rotateData.direction
-    )
-    prop.rotateOnAxis(
-      X_AXIS,
-      rotateData.speed.x * RPM * delta * rotateData.direction
-    )
+    const factor = RPM * delta * rotateData.direction
+    if (rotateData.speed.y) {
+      prop.rotateOnAxis(Y_AXIS, rotateData.speed.y * factor)
+    }
+    if (rotateData.speed.z) {
+      prop.rotateOnAxis(Z_AXIS, rotateData.speed.z * factor)
+    }
+    if (rotateData.speed.x) {
+      prop.rotateOnAxis(X_AXIS, rotateData.speed.x * factor)
+    }
     // Update the rotation completion based on the provided time
     rotateData.completion += delta / (rotateData.time || 1)
     // Check if rotation has completed (completion >= 1)
@@ -133,7 +134,7 @@ export class PropAnimationService {
         if (!rotateData.loop && rotateData.direction === -1) {
           // No loop and the way back is done, so the rotation is over
           prop.userData.animation.rotate = undefined
-          return
+          return true
         }
         // Loop and/or way back is starting
         if (!rotateData.reset) {
@@ -142,5 +143,6 @@ export class PropAnimationService {
         }
       }
     }
+    return true
   }
 }

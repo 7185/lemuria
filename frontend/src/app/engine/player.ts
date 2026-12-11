@@ -345,7 +345,9 @@ export class Player {
       const pageZ = Math.floor(
         (this.tmpNewPosition.z + centerOffset) / pageSize
       )
-      const terrainPage = terrain.getObjectByName(`${pageX}_${pageZ}`) as Mesh
+      const terrainPage = (
+        terrain.userData.pageMap as Map<string, Mesh> | undefined
+      )?.get(`${pageX}_${pageZ}`)
       if (terrainPage != null) {
         this.tmpTerrainPageOffset
           .copy(terrainPage.position)

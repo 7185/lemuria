@@ -151,11 +151,6 @@ export class WorldService {
       }
     )
 
-    // Register texture animator to the engine
-    toObservable(this.engineSvc.texturesAnimation).subscribe((animation) => {
-      if (animation > 0) this.propSvc.texturesNextFrame()
-    })
-
     for (let i = -this.chunkLoadRadius; i <= this.chunkLoadRadius; i++) {
       for (let j = -this.chunkLoadRadius; j <= this.chunkLoadRadius; j++) {
         // Only keep chunks within a certain circular radius (if circular loading is enabled)
@@ -205,26 +200,28 @@ export class WorldService {
 
     // User list change
     toObservable(this.userSvc.userList).subscribe((userList) => {
-      for (const user of this.engineSvc.users()) {
-        if (
-          !userList
-            .filter((u) => u.world === this.worldId())
-            .map((u) => u.id)
-            .includes(user.name)
-        ) {
-          this.engineSvc.removeUser(user)
+      const worldId = this.worldId()
+      const worldUserIds = new Set<string>()
+      for (const u of userList) {
+        if (u.world === worldId) {
+          worldUserIds.add(u.id)
         }
       }
-      for (const u of userList) {
-        const user = this.engineSvc.users().find((o) => o.name === u.id)
-        if (
-          user != null ||
-          this.avatarList.length == 0 ||
-          u.world !== this.worldId()
-        ) {
-          continue
+      const existingIds = new Set<string>()
+      for (const user of [...this.engineSvc.users()]) {
+        if (!worldUserIds.has(user.name)) {
+          this.engineSvc.removeUser(user)
+        } else {
+          existingIds.add(user.name)
         }
-        this.addUser(u)
+      }
+      if (this.avatarList.length === 0) {
+        return
+      }
+      for (const u of userList) {
+        if (u.world === worldId && !existingIds.has(u.id)) {
+          this.addUser(u)
+        }
       }
     })
 
@@ -690,13 +687,7 @@ export class WorldService {
     const absPos = object.position.clone().add(oldChunkPos)
     const [chunkX, chunkZ] = this.getChunkTile(absPos)
 
-    const newLOD = this.engineSvc
-      .getLODs()
-      .find(
-        (lod) =>
-          lod.userData.world.chunk.x === chunkX &&
-          lod.userData.world.chunk.z === chunkZ
-      )
+    const newLOD = this.engineSvc.getChunkLOD(chunkX, chunkZ)
 
     if (newLOD == null) {
       console.log(

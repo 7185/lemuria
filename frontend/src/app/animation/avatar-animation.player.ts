@@ -5,7 +5,7 @@ import {interpolateThreeFrames} from './avatar-animation.service'
 
 interface AnimationEntry {
   name: string
-  velocityMultiplier: number
+  velocityMultiplier: number | null
 }
 interface Frame {
   joints: Record<string, Quaternion>
@@ -14,17 +14,43 @@ interface Frame {
 
 const transitionDuration = 0.1
 
+const IDLE_ANIMATION: readonly AnimationEntry[] = [
+  {name: 'idle', velocityMultiplier: null}
+]
+const STATE_ANIMATIONS: Record<string, readonly AnimationEntry[]> = {
+  walk: [{name: 'walk', velocityMultiplier: 1.7}],
+  run: [
+    {name: 'run', velocityMultiplier: 0.5},
+    {name: 'walk', velocityMultiplier: 1.7}
+  ],
+  hover: [{name: 'hover', velocityMultiplier: null}],
+  fly: [
+    {name: 'fly', velocityMultiplier: null},
+    {name: 'hover', velocityMultiplier: 0.5}
+  ],
+  fall: [
+    {name: 'fall', velocityMultiplier: null},
+    {name: 'walk', velocityMultiplier: 0.5}
+  ],
+  swim: [
+    {name: 'swim', velocityMultiplier: null},
+    {name: 'float', velocityMultiplier: 0.5}
+  ],
+  float: [
+    {name: 'float', velocityMultiplier: null},
+    {name: 'fly', velocityMultiplier: 0.5}
+  ]
+}
+
 export class AvatarAnimationPlayer {
   private avatarView: Record<string, Group> = {}
   private restPositions: Record<string, Vector3> = {}
-  private currentState: AnimationEntry = {
-    name: 'idle',
-    velocityMultiplier: 1
-  }
+  private currentState: AnimationEntry = IDLE_ANIMATION[0]
   private currentStepState: StepState | null = null
   private lastPlayedFrame = this.makeNullFrame()
   private currentTransition: ThreeSequence | null = null
   private currentGesture: string | null = null
+  private isReset = false
   private avatarAnimationManager: AvatarAnimationManager
   private readonly avatarGroup: Group
 
@@ -72,55 +98,16 @@ export class AvatarAnimationPlayer {
     gesture: string | null = null,
     velocity = 0
   ): boolean {
-    // Choose which state to move in based on the velocity
-
-    let newFallbackState = null
-    let newState: AnimationEntry
+    const animationList = STATE_ANIMATIONS[state] ?? IDLE_ANIMATION
+    const newState = animationList[0]
     const newGesture = gesture
-
-    switch (state) {
-      case 'walk':
-        newState = {name: 'walk', velocityMultiplier: 1.7}
-        break
-      case 'run':
-        newState = {name: 'run', velocityMultiplier: 0.5}
-        newFallbackState = {name: 'walk', velocityMultiplier: 1.7}
-        break
-      case 'hover':
-        newState = {name: 'hover', velocityMultiplier: null}
-        break
-      case 'fly':
-        newState = {name: 'fly', velocityMultiplier: null}
-        newFallbackState = {name: 'hover', velocityMultiplier: 0.5}
-        break
-      case 'fall':
-        newState = {name: 'fall', velocityMultiplier: null}
-        newFallbackState = {name: 'walk', velocityMultiplier: 0.5}
-        break
-      case 'swim':
-        newState = {name: 'swim', velocityMultiplier: null}
-        newFallbackState = {name: 'float', velocityMultiplier: 0.5}
-        break
-      case 'float':
-        newState = {name: 'float', velocityMultiplier: null}
-        newFallbackState = {name: 'fly', velocityMultiplier: 0.5}
-        break
-      default:
-        newState = {name: 'idle', velocityMultiplier: null}
-        break
-    }
-
-    const animationList = [newState]
-
-    if (newFallbackState) {
-      animationList.push(newFallbackState)
-    }
 
     // Check for gesture change, compute transition if need be
     if (newGesture !== this.currentGesture && newGesture !== null) {
       const newFrame = this.makeNullFrame()
       const newSequence =
         this.avatarAnimationManager.explicitSequences.get(newGesture)
+      const prevFrameRate = this.currentStepState?.frameRate || 60
 
       this.currentStepState = null
 
@@ -134,7 +121,7 @@ export class AvatarAnimationPlayer {
           this.lastPlayedFrame,
           newFrame,
           transitionDuration,
-          this.currentStepState?.frameRate || 60
+          prevFrameRate
         )
       } else {
         // Gesture not found, so we return true to notify the caller of completion and move on
@@ -196,9 +183,14 @@ export class AvatarAnimationPlayer {
   }
 
   reset() {
+    if (this.isReset) {
+      return
+    }
+    this.isReset = true
     // Reset the state of the avatar
-    for (const [tag, joint] of Object.entries(this.avatarView)) {
-      joint.setRotationFromQuaternion(new Quaternion())
+    for (const tag in this.avatarView) {
+      const joint = this.avatarView[tag]
+      joint.quaternion.identity()
       const restPos = this.restPositions[tag]
       if (restPos != null) {
         joint.position.copy(restPos)
@@ -217,7 +209,7 @@ export class AvatarAnimationPlayer {
   }
 
   private findBestAnimation(
-    animationList: AnimationEntry[]
+    animationList: readonly AnimationEntry[]
   ): [ThreeSequence | null, number | null] {
     // Iterate over each proposed animation
     for (const entry of animationList) {
@@ -235,7 +227,7 @@ export class AvatarAnimationPlayer {
   }
 
   private stepImplicit(
-    animationList: AnimationEntry[],
+    animationList: readonly AnimationEntry[],
     deltaSecond: number,
     velocity = 1
   ) {
@@ -318,17 +310,18 @@ export class AvatarAnimationPlayer {
       return true
     }
 
+    this.isReset = false
     this.lastPlayedFrame.joints = frame.joints
     if (!updateLocation) {
       this.lastPlayedFrame.location.set(0, 0, 0)
     }
 
-    for (const [key, q] of Object.entries(frame.joints)) {
-      if (this.avatarView[key] === undefined) {
+    for (const key in frame.joints) {
+      const joint = this.avatarView[key]
+      if (joint === undefined) {
         continue
       }
-
-      this.avatarView[key].setRotationFromQuaternion(q)
+      joint.setRotationFromQuaternion(frame.joints[key])
     }
 
     if (updateLocation && this.avatarView[rootJointTag] !== undefined) {
