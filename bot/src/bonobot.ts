@@ -5,14 +5,12 @@ const WEB_URL = 'https://lemuria.7185.fr/api/v1'
 const WS_URL = 'wss://lemuria.7185.fr/api/v1/ws'
 
 class Bonobot extends Bot {
-  following: string | null
   moveSpeed: number
   currentMoveThread: number
 
   constructor(webUrl: string, wsUrl: string) {
     super(webUrl, wsUrl, false) // loggingEnabled set to false
     this.name = '[bonobot]'
-    this.following = null
     this.moveSpeed = 1
     this.currentMoveThread = 0
   }
@@ -48,10 +46,9 @@ class Bonobot extends Bot {
 
   async on_connected(): Promise<void> {
     await this.changeAvatar(this.avatar)
-    await this.getWorldList()
     for (const [i, w] of Object.entries(this.worldlist)) {
       if (w.name === 'Village') {
-        await this.worldEnter(parseInt(i))
+        await this.worldEnter(parseInt(i, 10))
         break
       }
     }

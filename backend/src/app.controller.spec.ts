@@ -1,15 +1,13 @@
 import {HttpStatus, NotFoundException} from '@nestjs/common'
 import {Test, TestingModule} from '@nestjs/testing'
 import {AppController} from './app.controller.js'
-import {AppService} from './app.service.js'
 
 describe(AppController.name, () => {
   let appController: AppController
 
   beforeAll(async () => {
     const app: TestingModule = await Test.createTestingModule({
-      controllers: [AppController],
-      providers: [AppService]
+      controllers: [AppController]
     }).compile()
 
     appController = app.get<AppController>(AppController)

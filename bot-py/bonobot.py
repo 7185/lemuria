@@ -12,7 +12,6 @@ class Bonobot(Bot):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.name = '[bonobot]'
-        self.following = None
         self.move_speed = 1
         self.current_move_thread = 0
         self._move_task = None
@@ -45,10 +44,10 @@ class Bonobot(Bot):
 
     async def on_connected(self) -> None:
         await self.change_avatar(self.avatar)
-        await self.get_world_list()
         for i, w in self.worldlist.items():
             if w['name'] == 'Village':
                 await self.world_enter(i)
+                break
         await self.send_msg('hello')
         await self.send_position()
 

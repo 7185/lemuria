@@ -6,7 +6,6 @@ import {LoggerModule} from 'nestjs-pino'
 import {join} from 'node:path'
 import {config} from './app.config.js'
 import {AppController} from './app.controller.js'
-import {AppService} from './app.service.js'
 import {AuthModule} from './auth/auth.module.js'
 import {HealthModule} from './health/health.module.js'
 import {ProxyModule} from './proxy/proxy.module.js'
@@ -71,6 +70,6 @@ import {WsGateway} from './ws/ws.gateway.js'
     HealthModule
   ],
   controllers: [AppController],
-  providers: [AppService, WsGateway]
+  providers: [WsGateway]
 })
 export class AppModule {}
