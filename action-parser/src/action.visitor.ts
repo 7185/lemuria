@@ -129,13 +129,11 @@ class ActionVisitor extends BaseActionVisitor {
     if (color == null) {
       return null
     }
-    return {
-      commandType: 'color',
-      color,
-      ...(ctx.nameParameter != null && {
-        targetName: (ctx.nameParameter[0].children.Resource[0] as IToken).image
-      })
+    const res = {commandType: 'color', color}
+    if (ctx.nameParameter != null) {
+      Object.assign(res, this.visit(ctx.nameParameter))
     }
+    return res
   }
 
   coronaCommand(ctx: CoronaCommandCtx) {
@@ -252,7 +250,7 @@ class ActionVisitor extends BaseActionVisitor {
   }
 
   warpCommand(ctx: WarpCommandCtx) {
-    if (ctx.Resource == null || ctx.Resource.length < 2) {
+    if (ctx.Resource.length < 2) {
       return null
     }
 
@@ -501,17 +499,8 @@ export class Action {
     const finalResult: ParsedActions = {}
     if (!inputText) return finalResult
 
-    const rawActions = splitActions(inputText)
-
-    for (const raw of rawActions) {
-      const trimmed = raw.trim()
-      if (!trimmed) continue
-
-      const lexResult = this.lexer.tokenize(trimmed)
-      this.parser.input = lexResult.tokens
-
-      const cst = this.parser.action()
-
+    for (const raw of splitActions(inputText)) {
+      const cst = this.parseRawAction(raw)
       // Keep action if no error is found
       if (this.parser.errors.length === 0 && cst) {
         const actionResult = this.visitor.visit(cst) as ParsedActions
@@ -531,22 +520,24 @@ export class Action {
   debug(inputText: string): string {
     if (!inputText) return 'OK'
 
-    const rawActions = splitActions(inputText)
-
-    for (const raw of rawActions) {
-      const trimmed = raw.trim()
-      if (!trimmed) continue
-
-      const lexResult = this.lexer.tokenize(trimmed)
-      this.parser.input = lexResult.tokens
-
-      this.parser.action()
-
+    for (const raw of splitActions(inputText)) {
+      this.parseRawAction(raw)
       if (this.parser.errors.length > 0) {
         return this.parser.errors[0].message
       }
     }
 
     return 'OK'
+  }
+
+  private parseRawAction(raw: string) {
+    const trimmed = raw.trim()
+    if (!trimmed) {
+      this.parser.errors = []
+      return null
+    }
+    const lexResult = this.lexer.tokenize(trimmed)
+    this.parser.input = lexResult.tokens
+    return this.parser.action()
   }
 }

@@ -170,13 +170,6 @@ export class SkyService {
       south: [number, number, number]
       west: [number, number, number]
       bottom: [number, number, number]
-    } = {
-      top: [0, 0, 0],
-      north: [0, 0, 0],
-      east: [0, 0, 0],
-      south: [0, 0, 0],
-      west: [0, 0, 0],
-      bottom: [0, 0, 0]
     }
   ) {
     const skyboxGroup = new Group()
@@ -287,10 +280,7 @@ export class SkyService {
       mesh.visible = Boolean(path && layer?.texture && layer.opacity > 0)
       if (!mesh.visible) {
         mesh.userData.texKey = ''
-        mat.map?.dispose()
-        mat.alphaMap?.dispose()
-        mat.map = mat.alphaMap = null
-        mat.needsUpdate = true
+        this.clearCloudTextures(mat)
         return
       }
 
@@ -308,10 +298,7 @@ export class SkyService {
       }
 
       mesh.userData.texKey = texKey
-      mat.map?.dispose()
-      mat.alphaMap?.dispose()
-      mat.map = mat.alphaMap = null
-      mat.needsUpdate = true
+      this.clearCloudTextures(mat)
 
       mgr
         .loadTexture(layer.texture, layer.mask || null, resFolder)
@@ -328,5 +315,12 @@ export class SkyService {
           mat.needsUpdate = true
         })
     })
+  }
+
+  private clearCloudTextures(mat: MeshBasicMaterial) {
+    mat.map?.dispose()
+    mat.alphaMap?.dispose()
+    mat.map = mat.alphaMap = null
+    mat.needsUpdate = true
   }
 }

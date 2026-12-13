@@ -31,11 +31,7 @@ import {environment} from '../../environments/environment'
 import {PropAnimationService} from '../animation/prop-animation.service'
 import {UserService} from '../user/user.service'
 import {DEG} from '../utils/constants'
-import {
-  disposeGroupGeometries,
-  disposeGroupMaterials,
-  ZERO_VEC
-} from '../utils/three'
+import {disposeGroupGeometries, disposeGroupMaterials} from '../utils/three'
 import {radNormalized} from '../utils/utils'
 import {LightingService} from '../world/lighting.service'
 import {PropActionService} from '../world/prop-action.service'
@@ -156,7 +152,10 @@ export class EngineService {
 
   private tmpPosCache = new Vector3()
   private tmpRotCache = new Vector3()
-  private tmpPositionTuple: [Vector3, Vector3] = [ZERO_VEC, ZERO_VEC]
+  private tmpPositionTuple: [Vector3, Vector3] = [
+    this.tmpPosCache,
+    this.tmpRotCache
+  ]
   private tmpObjPos = new Vector3()
   private tmpSpritePos = new Vector3()
   private tmpCamToSprite = new Vector3()
@@ -342,15 +341,8 @@ export class EngineService {
   }
 
   get position(): [Vector3, Vector3] {
-    if (this.player) {
-      this.tmpPosCache.copy(this.player.position)
-      this.tmpRotCache.setFromEuler(this.player.rotation)
-      this.tmpPositionTuple[0] = this.tmpPosCache
-      this.tmpPositionTuple[1] = this.tmpRotCache
-    } else {
-      this.tmpPositionTuple[0] = ZERO_VEC
-      this.tmpPositionTuple[1] = ZERO_VEC
-    }
+    this.tmpPosCache.copy(this.player.position)
+    this.tmpRotCache.setFromEuler(this.player.rotation)
     return this.tmpPositionTuple
   }
 
@@ -622,14 +614,6 @@ export class EngineService {
     this.player.setYaw(yaw)
   }
 
-  getLODs(): LOD[] {
-    return this.objectsNode.children as LOD[]
-  }
-
-  resetChunkLODMap() {
-    this.chunkLODMap.clear()
-  }
-
   getNearestChunks(): LOD[] {
     this.nearestChunks.length = 0
     for (const offset of nearestChunkPattern) {
@@ -801,7 +785,6 @@ export class EngineService {
     this.camera.updateProjectionMatrix()
     this.thirdCamera.updateProjectionMatrix()
     this.thirdFrontCamera.updateProjectionMatrix()
-    this.lodCamera.updateProjectionMatrix()
     this.renderer?.setSize(width, height)
     this.remoteUsers.resizeLabels(width, height)
   }

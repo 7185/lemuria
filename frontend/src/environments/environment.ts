@@ -7,10 +7,6 @@ export const environment = {
     mediaProxy: `${baseUrl}/proxy/url?url=`,
     mediaArchive: `${baseUrl}/proxy/archive?url=$1&date=$2`
   },
-  csrf: {
-    access: 'lemuria_csrf_access',
-    renew: 'lemuria_csrf_renew'
-  },
   world: {
     chunk: {
       width: 2000,

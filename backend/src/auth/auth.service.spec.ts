@@ -27,8 +27,8 @@ describe(AuthService.name, () => {
 
   it('should enforce JWT token type for access and refresh tokens', () => {
     const alice = userService.login('alice')
-    const accessToken = authService.signAccessToken(alice.id)
-    const refreshToken = authService.signRefreshToken(alice.id)
+    const accessToken = authService.signToken(alice.id, 'access')
+    const refreshToken = authService.signToken(alice.id, 'refresh')
     const untypedToken = jwtService.sign({id: alice.id})
 
     expect(authService.getUserFromToken(accessToken, 'access')?.id).toBe(

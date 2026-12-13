@@ -15,6 +15,7 @@ describe('AuthController (e2e)', () => {
     app = moduleFixture.createNestApplication<NestNodeApplication>(
       new NodeAdapter()
     )
+    app.enableCsrfProtection()
     await app.init()
   })
 
@@ -40,6 +41,7 @@ describe('AuthController (e2e)', () => {
       .expect(HttpStatus.OK)
 
     const cookies = loginRes.headers['set-cookie']
+
     await request(app.getHttpServer())
       .get('/api/v1/auth')
       .set('Cookie', cookies)
@@ -48,6 +50,13 @@ describe('AuthController (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/v1/auth/renew')
       .set('Cookie', cookies)
+      .set('Sec-Fetch-Site', 'cross-site')
+      .expect(HttpStatus.FORBIDDEN)
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/renew')
+      .set('Cookie', cookies)
+      .set('Sec-Fetch-Site', 'same-origin')
       .expect(HttpStatus.OK)
   })
 })

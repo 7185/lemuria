@@ -362,7 +362,7 @@ def _flatten_dict_gen(dictionary, parent_key, separator):
         if isinstance(value, list):
             value = {'r': value[0], 'g': value[1], 'b': value[2]}
         if isinstance(value, dict):
-            yield from _flatten_dict(value, new_key, separator).items()
+            yield from _flatten_dict_gen(value, new_key, separator)
         else:
             if isinstance(value, bool):
                 value = "Y" if value else "N"

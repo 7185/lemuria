@@ -16,7 +16,6 @@ const pressedKeys = [
   'lookDwn',
   'run',
   'clip',
-  'side',
   'jmp',
   'cpy',
   'del',

@@ -83,7 +83,7 @@ export class PropActionService {
   private archiveApiQueue = new Subject<{
     prop: Group
     url: string
-    type: string
+    type: 'picture' | 'noise' | 'sound'
     volume?: number
   }>()
   private maxParallelApiCalls = 2
@@ -453,12 +453,8 @@ export class PropActionService {
           }
         })
       )
-      .subscribe((frameId) => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const animation = `${prop.userData.animate.animation}${frameId}`
-        // Doesn't apply to all objects
-        // Shouldn't do anything if the texture is not found
-        // this.applyTexture(prop, animation, prop.userData.animate.mask ? `${animation}m` : null)
+      .subscribe(() => {
+        // Texture-frame animation not yet implemented
       })
   }
 
@@ -526,15 +522,8 @@ export class PropActionService {
     prop: Group
     url: string
     volume?: number
-    type: string
+    type: 'picture' | 'noise' | 'sound'
   }) {
-    if (
-      data.type !== 'picture' &&
-      data.type !== 'noise' &&
-      data.type !== 'sound'
-    ) {
-      return EMPTY
-    }
     const url = environment.url.mediaArchive
       .replace('$1', encodeURIComponent(data.url))
       .replace(
@@ -697,14 +686,8 @@ export class PropActionService {
           if (color != null) {
             newRWXMat.color = [color.r / 255, color.g / 255, color.b / 255]
           }
-          const signature = newRWXMat.getMatSignature()
-          if (
-            !this.propSvc.rwxMaterialManager.hasThreeMaterialPack(signature)
-          ) {
-            this.propSvc.rwxMaterialManager.addRWXMaterial(newRWXMat, signature)
-          }
           const curMat =
-            this.propSvc.rwxMaterialManager.getThreeMaterialPack(signature)
+            this.propSvc.rwxMaterialManager.getOrAddThreeMaterialPack(newRWXMat)
           if (curMat.loadingPromises.length) {
             promises.push(forkJoin(curMat.loadingPromises))
           }

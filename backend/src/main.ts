@@ -2,7 +2,6 @@ import {NestFactory} from '@nestjs/core'
 import {NestNodeApplication, NodeAdapter} from '@nestjs/platform-node'
 import {WsAdapter} from '@nestjs/platform-ws'
 import {Logger} from 'nestjs-pino'
-import {config} from './app.config.js'
 import {AppModule} from './app.module.js'
 
 const bootstrap = async () => {
@@ -10,14 +9,12 @@ const bootstrap = async () => {
     AppModule,
     new NodeAdapter(),
     {
-      bufferLogs: true,
-      cookies: {
-        secret: config.secret
-      }
+      bufferLogs: true
     }
   )
 
   app.enableShutdownHooks()
+  app.enableCsrfProtection()
   app.useLogger(app.get(Logger))
   app.useWebSocketAdapter(new WsAdapter(app))
 

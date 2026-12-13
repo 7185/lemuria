@@ -1,6 +1,5 @@
 import type {HttpResponse} from '@angular/common/http'
 import type {Observable} from 'rxjs'
-import {HttpHeaders} from '@angular/common/http'
 import {HttpClient} from '@angular/common/http'
 import {computed, inject, Service, signal} from '@angular/core'
 import {Router} from '@angular/router'
@@ -8,7 +7,6 @@ import {catchError, EMPTY, finalize, shareReplay, tap, throwError} from 'rxjs'
 import {environment} from '../../environments/environment'
 import {SettingsService} from '../settings/settings.service'
 import {User} from '../user/user.model'
-import {getCookie} from '../utils/utils'
 
 @Service()
 export class AuthService {
@@ -21,10 +19,6 @@ export class AuthService {
   private readonly settings = inject(SettingsService)
   private renewObs: Observable<unknown> | null = null
   #expiration = signal(this.settings.get('expiration') ?? 0)
-
-  get expiration(): number {
-    return this.#expiration()
-  }
 
   set expiration(value: number) {
     this.#expiration.set(value)
@@ -73,22 +67,16 @@ export class AuthService {
       return this.renewObs
     }
     this.expiration = Math.floor(Date.now() / 1000) + 36000
-    const headers = new HttpHeaders().set(
-      'X-CSRF-TOKEN',
-      getCookie(environment.csrf.renew)
+    this.renewObs = this.http.post(`${this.baseUrl}/auth/renew`, null).pipe(
+      catchError((error: HttpResponse<unknown>) => {
+        this.logout().subscribe()
+        return throwError(() => error)
+      }),
+      finalize(() => {
+        this.renewObs = null
+      }),
+      shareReplay(1)
     )
-    this.renewObs = this.http
-      .post(`${this.baseUrl}/auth/renew`, null, {headers})
-      .pipe(
-        catchError((error: HttpResponse<unknown>) => {
-          this.logout().subscribe()
-          return throwError(() => error)
-        }),
-        finalize(() => {
-          this.renewObs = null
-        }),
-        shareReplay(1)
-      )
     return this.renewObs
   }
 }

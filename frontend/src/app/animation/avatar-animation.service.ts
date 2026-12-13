@@ -122,7 +122,6 @@ export class AvatarAnimationService {
       return this.avatarAnimationManagers.get(name)!
     }
     const mgrPromise = this.loadAvatarAnimationManager(
-      name,
       implicit,
       explicit,
       extension
@@ -132,10 +131,6 @@ export class AvatarAnimationService {
   }
 
   async handleFrameRateChange(frameRate: number) {
-    if (!this.sequences) {
-      return
-    }
-
     /* Update existing sequences */
     for (const entry of this.sequences) {
       const seq = await entry[1]
@@ -156,42 +151,27 @@ export class AvatarAnimationService {
   }
 
   private async loadAvatarAnimationManager(
-    name: string,
     implicit: Map<string, string>,
     explicit: Map<string, string>,
     extension: string
   ) {
-    const implicitSequences = new Map<string, ThreeSequence | null>()
-    const explicitSequences = new Map<string, ThreeSequence | null>()
-
-    for (const [key, filename] of implicit) {
-      try {
-        const seq = await this.loadSequence(
-          filename,
-          `${this.propSvc.path()}/seqs/${filename}${extension}`
+    const loadMap = async (entries: Map<string, string>) => {
+      const sequences = new Map<string, ThreeSequence | null>()
+      for (const [key, filename] of entries) {
+        sequences.set(
+          key,
+          await this.loadSequence(
+            filename,
+            `${this.propSvc.path()}/seqs/${filename}${extension}`
+          )
         )
-        implicitSequences.set(key, seq)
-      } catch (_) {
-        implicitSequences.set(key, null)
       }
-    }
-
-    for (const [key, filename] of explicit) {
-      try {
-        const seq = await this.loadSequence(
-          filename,
-          `${this.propSvc.path()}/seqs/${filename}${extension}`
-        )
-        explicitSequences.set(key, seq)
-      } catch (_) {
-        explicitSequences.set(key, null)
-      }
+      return sequences
     }
 
     return new AvatarAnimationManager(
-      name,
-      implicitSequences,
-      explicitSequences
+      await loadMap(implicit),
+      await loadMap(explicit)
     )
   }
 

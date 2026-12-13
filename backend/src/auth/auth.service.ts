@@ -11,18 +11,12 @@ export class AuthService {
     private readonly userService: UserService
   ) {}
 
-  signAccessToken(userId: string) {
-    return this.jwtService.sign(
-      {id: userId, type: 'access'},
-      {expiresIn: config.cookie.accessExpires}
-    )
-  }
-
-  signRefreshToken(userId: string) {
-    return this.jwtService.sign(
-      {id: userId, type: 'refresh'},
-      {expiresIn: config.cookie.refreshExpires}
-    )
+  signToken(userId: string, type: 'access' | 'refresh') {
+    const expiresIn =
+      type === 'access'
+        ? config.cookie.accessExpires
+        : config.cookie.refreshExpires
+    return this.jwtService.sign({id: userId, type}, {expiresIn})
   }
 
   getUserFromToken(

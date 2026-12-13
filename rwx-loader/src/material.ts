@@ -627,7 +627,7 @@ export class RWXMaterialManager {
   addRWXMaterial(
     newRWXMaterial: RWXMaterial,
     signature: string | null = null
-  ): void {
+  ): ThreeMaterialPack {
     const finalSignature = signature || newRWXMaterial.getMatSignature()
     const threeMaterial = makeThreeMaterial(newRWXMaterial, this.folder, {
       textureExtension: this.textureExtension,
@@ -640,8 +640,8 @@ export class RWXMaterialManager {
       textureMap: this.textureMap,
       animatedTextures: this.animatedTextures
     })
-    threeMaterial.signature = finalSignature
     this.threeMaterialMap.set(finalSignature, threeMaterial)
+    return threeMaterial
   }
 
   setTextureFiltering(filtering: boolean | null): void {
@@ -671,8 +671,15 @@ export class RWXMaterialManager {
     return this.threeMaterialMap.get(signature)
   }
 
-  removeThreeMaterialPack(signature: string): void {
-    this.threeMaterialMap.delete(signature)
+  getOrAddThreeMaterialPack(
+    rwxMaterial: RWXMaterial,
+    signature?: string
+  ): ThreeMaterialPack {
+    const finalSignature = signature || rwxMaterial.getMatSignature()
+    return (
+      this.threeMaterialMap.get(finalSignature) ??
+      this.addRWXMaterial(rwxMaterial, finalSignature)
+    )
   }
 
   clear(): void {
@@ -750,7 +757,6 @@ export class RWXMaterialTracker {
   currentMaterialList: ThreeMaterialPack[] = []
   signatureMap = new Map<string, number>()
   committedMaterialsAmount = 0
-  currentMaterialSignature = ''
 
   constructor(manager: RWXMaterialManager) {
     this.manager = manager
@@ -764,35 +770,25 @@ export class RWXMaterialTracker {
     const materialSignature = this.currentRWXMaterial.getMatSignature()
     const existingId = this.signatureMap.get(materialSignature)
     if (existingId !== undefined) {
-      this.currentMaterialSignature = materialSignature
       this.cachedMaterialID = existingId
       return existingId
     }
 
-    if (!this.manager.hasThreeMaterialPack(materialSignature)) {
-      this.manager.addRWXMaterial(this.currentRWXMaterial, materialSignature)
-    }
+    const pack = this.manager.getOrAddThreeMaterialPack(
+      this.currentRWXMaterial,
+      materialSignature
+    )
+    this.currentMaterialID =
+      this.currentMaterialID === null ? 0 : this.currentMaterialID + 1
+    this.signatureMap.set(materialSignature, this.currentMaterialID)
+    this.currentMaterialList.push(pack)
 
-    if (this.currentMaterialSignature !== materialSignature) {
-      this.currentMaterialSignature = materialSignature
-      this.currentMaterialID =
-        this.currentMaterialID === null ? 0 : this.currentMaterialID + 1
-      this.signatureMap.set(materialSignature, this.currentMaterialID)
-      this.currentMaterialList.push(
-        this.manager.getThreeMaterialPack(materialSignature)!
-      )
-    }
-
-    this.cachedMaterialID = this.currentMaterialID!
+    this.cachedMaterialID = this.currentMaterialID
     return this.cachedMaterialID
   }
 
   getCurrentMaterial(): ThreeMaterialPack {
-    const signature = this.currentRWXMaterial.getMatSignature()
-    if (!this.manager.hasThreeMaterialPack(signature)) {
-      this.manager.addRWXMaterial(this.currentRWXMaterial, signature)
-    }
-    return this.manager.getThreeMaterialPack(signature)!
+    return this.manager.getOrAddThreeMaterialPack(this.currentRWXMaterial)
   }
 
   clearCurrentMaterialList(currentMat: RWXMaterial = new RWXMaterial()): void {
@@ -800,7 +796,6 @@ export class RWXMaterialTracker {
     this.cachedMaterialID = null
     this.currentMaterialList = []
     this.signatureMap.clear()
-    this.currentMaterialSignature = ''
     this.currentRWXMaterial = currentMat
     this.committedMaterialsAmount = 0
   }

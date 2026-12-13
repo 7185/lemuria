@@ -4,7 +4,7 @@ import WebSocket from 'ws'
 
 const AUTH_COOKIE = 'lemuria_token_access'
 
-export interface UserData {
+interface UserData {
   id: string
   name: string
   avatar: number
@@ -19,7 +19,7 @@ export interface UserData {
   pitch?: number
 }
 
-export interface WorldData {
+interface WorldData {
   id: number
   name: string
   users: number

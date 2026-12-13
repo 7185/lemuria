@@ -4,7 +4,6 @@
   "description": "",
   "license": "MIT",
   "type": "module",
-  "main": "dist/index.js",
   "scripts": {
     "start": "node --experimental-strip-types src/bonobot.ts",
     "format": "oxfmt --write \"src/**/*.ts\" \"*.{m,}ts\"",

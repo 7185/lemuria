@@ -9,6 +9,7 @@ import {
   Vector4
 } from 'three'
 import type {FlattenContext} from './types.ts'
+import {addWireframeBuckets, wireframeBucketKey} from './geometry.ts'
 
 const _tmpVec4 = new Vector4()
 const _tmpMat4 = new Matrix4()
@@ -118,7 +119,11 @@ function mergeGeometryRecursive(
       const mat = (
         Array.isArray(child.material) ? child.material[0] : child.material
       ) as LineBasicMaterial
-      const key = `${mat.color.getHex()}_${Math.round(mat.opacity * 1000)}_${+mat.visible}`
+      const key = wireframeBucketKey(
+        mat.color.getHex(),
+        mat.opacity,
+        mat.visible
+      )
       let bucket = ctx.lineBuckets.get(key)
       if (bucket === undefined) {
         bucket = {positions: [], material: mat}
@@ -195,15 +200,7 @@ export function flattenGroup(
   finalMesh.userData.rwx = group.userData.rwx
   finalMesh.userData.taggedMaterials = ctx.taggedMaterials
 
-  for (const {positions, material} of ctx.lineBuckets.values()) {
-    if (positions.length === 0) continue
-    const lineGeo = new BufferGeometry()
-    lineGeo.setAttribute(
-      'position',
-      new BufferAttribute(new Float32Array(positions), 3)
-    )
-    finalMesh.add(new LineSegments(lineGeo, material))
-  }
+  addWireframeBuckets(finalMesh, ctx.lineBuckets.values())
 
   return finalMesh
 }

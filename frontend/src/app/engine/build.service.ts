@@ -131,6 +131,20 @@ export class BuildService {
     this.finalizeDeselectedProps(toDeselect)
   }
 
+  getEditStep(): number {
+    if (!this.inputSysSvc.controls['clip']) {
+      return 0.5
+    }
+    return this.inputSysSvc.controls['run'] ? 0.01 : 0.05
+  }
+
+  getCardinalDirection(cameraDirection: Vector3): [number, number] {
+    if (Math.abs(cameraDirection.x) >= Math.abs(cameraDirection.z)) {
+      return [Math.sign(cameraDirection.x), 0]
+    }
+    return [0, Math.sign(cameraDirection.z)]
+  }
+
   moveProp(action: PropCtl, cameraDirection: Vector3) {
     if (action === 'deselect') {
       this.deselectProp()
@@ -140,20 +154,15 @@ export class BuildService {
     if (props.length === 0) {
       return
     }
-    const fine = this.inputSysSvc.controls['clip']
-    const ultraFine = fine && this.inputSysSvc.controls['run']
-    const moveStep = ultraFine ? 0.01 : fine ? 0.05 : 0.5
-    const rotStep = ultraFine
-      ? Math.PI / 180
-      : fine
-        ? Math.PI / 120
-        : Math.PI / 12
+    const moveStep = this.getEditStep()
+    const rotStep =
+      moveStep === 0.01
+        ? Math.PI / 180
+        : moveStep === 0.05
+          ? Math.PI / 120
+          : Math.PI / 12
 
-    const vx =
-      Math.abs(cameraDirection.x) >= Math.abs(cameraDirection.z)
-        ? Math.sign(cameraDirection.x)
-        : 0
-    const vz = vx === 0 ? Math.sign(cameraDirection.z) : 0
+    const [vx, vz] = this.getCardinalDirection(cameraDirection)
 
     const translations: Partial<Record<PropCtl, [number, number, number]>> = {
       up: [0, moveStep, 0],

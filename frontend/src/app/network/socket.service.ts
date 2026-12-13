@@ -1,3 +1,4 @@
+import type {Subscription} from 'rxjs'
 import type {WebSocketSubject} from 'rxjs/webSocket'
 import type {Vector3Like} from 'three'
 import {inject, Service} from '@angular/core'
@@ -36,6 +37,7 @@ export class SocketService {
   connected = false
 
   private readonly userSvc = inject(UserService)
+  private socketSub: Subscription | null = null
   private connecting = false
   private lastCloseCode: number | null = null
   private socket: WebSocketSubject<Message> = webSocket({
@@ -53,7 +55,7 @@ export class SocketService {
     }
     this.connecting = true
     this.lastCloseCode = null
-    this.socket.subscribe({
+    this.socketSub = this.socket.subscribe({
       next: (msg: Message) => {
         this.connected = true
         this.connecting = false
@@ -98,13 +100,18 @@ export class SocketService {
   }
 
   disconnect() {
+    this.socketSub = null
     this.connected = false
     this.connecting = false
     this.userSvc.clearList()
   }
 
   close() {
-    this.socket.complete()
+    if (this.connected) {
+      this.socket.complete()
+    } else if (this.connecting) {
+      this.socketSub?.unsubscribe()
+    }
     this.disconnect()
   }
 }

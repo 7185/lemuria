@@ -26,7 +26,9 @@
   }
 </virtual-scroller>
 <mat-form-field appearance="outline" class="chat-input">
-  <mat-label>Message</mat-label>
+  <mat-label *transloco="let t; prefix: 'chat-zone'">{{
+    t('message')
+  }}</mat-label>
   <input
     matInput
     type="text"

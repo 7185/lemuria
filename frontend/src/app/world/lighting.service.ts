@@ -47,19 +47,12 @@ export class LightingService {
 
   constructor() {
     this.light = new AmbientLight(COLORS.white, 2.5)
-    this.light.position.setZ(100)
 
     this.dirLightTargetObj = new Object3D()
     this.dirLightTargetObj.position.set(-80, -50, -20)
 
     this.dirLight = new DirectionalLight(COLORS.white, 2)
     this.dirLight.name = 'dirLight'
-    this.dirLight.shadow.camera.left = 100
-    this.dirLight.shadow.camera.right = -100
-    this.dirLight.shadow.camera.top = 100
-    this.dirLight.shadow.camera.bottom = -100
-    this.dirLight.shadow.mapSize.width = 2048
-    this.dirLight.shadow.mapSize.height = 2048
     this.dirLight.target = this.dirLightTargetObj
 
     this.group.add(this.light, this.dirLightTargetObj, this.dirLight)
@@ -193,7 +186,6 @@ export class LightingService {
     }
     while (this.pointLights.length < length) {
       const light = new PointLight(COLORS.white, 0, 0.01, 0.2)
-      light.castShadow = false
       this.pointLights.push(light)
       this.group.add(light)
     }

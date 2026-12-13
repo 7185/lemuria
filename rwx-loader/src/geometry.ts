@@ -37,12 +37,35 @@ export function clearGeometry(ctx: ParseContext): void {
   ctx.wireframeBuckets.clear()
 }
 
+export function wireframeBucketKey(
+  color: number,
+  opacity: number,
+  visible: boolean
+): string {
+  return `${color}_${Math.round(opacity * 1000)}_${+visible}`
+}
+
+export function addWireframeBuckets(
+  target: Group | Mesh,
+  buckets: Iterable<WireframeBucket>
+): void {
+  for (const {positions, material} of buckets) {
+    if (positions.length === 0) continue
+    const lineGeo = new BufferGeometry()
+    lineGeo.setAttribute(
+      'position',
+      new BufferAttribute(new Float32Array(positions), 3)
+    )
+    target.add(new LineSegments(lineGeo, material))
+  }
+}
+
 function getWireframeBucket(ctx: ParseContext): WireframeBucket {
   const rwxMat = ctx.materialTracker.currentRWXMaterial
   const color = rwxMat.getColorHexValue()
   const opacity = rwxMat.opacity
   const visible = rwxMat.materialmode !== MaterialMode.NONE
-  const key = `${color}_${Math.round(opacity * 1000)}_${+visible}`
+  const key = wireframeBucketKey(color, opacity, visible)
 
   let bucket = ctx.wireframeBuckets.get(key)
   if (bucket === undefined) {
@@ -112,15 +135,7 @@ function hasCurrentInvalidNormals(ctx: ParseContext, faces: number[]): boolean {
 }
 
 export function makeMeshToCurrentGroup(ctx: ParseContext): void {
-  for (const {positions, material} of ctx.wireframeBuckets.values()) {
-    if (positions.length === 0) continue
-    const lineGeo = new BufferGeometry()
-    lineGeo.setAttribute(
-      'position',
-      new BufferAttribute(new Float32Array(positions), 3)
-    )
-    ctx.currentGroup.add(new LineSegments(lineGeo, material))
-  }
+  addWireframeBuckets(ctx.currentGroup, ctx.wireframeBuckets.values())
   ctx.wireframeBuckets.clear()
 
   if (ctx.currentBufferFaceCount > 0) {
@@ -159,7 +174,7 @@ export function makeMeshToCurrentGroup(ctx: ParseContext): void {
   ctx.taggedMaterials = {}
 }
 
-export function commitBufferGeometryGroup(ctx: ParseContext): void {
+function commitBufferGeometryGroup(ctx: ParseContext): void {
   if (ctx.currentBufferFaceCount > 0 && ctx.previousMaterialID !== null) {
     ctx.currentBufferGeometry.addGroup(
       ctx.currentBufferGroupFirstFaceID,

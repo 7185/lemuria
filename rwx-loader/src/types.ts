@@ -57,7 +57,6 @@ export interface TextureTarget {
 export interface ThreeMaterialPack {
   threeMat: RWXThreeMaterial
   loadingPromises: Promise<Texture | null>[]
-  signature?: string
 }
 
 export interface FflateLike {

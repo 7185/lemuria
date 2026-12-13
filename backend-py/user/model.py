@@ -50,7 +50,7 @@ def _purge_expired_sessions(max_age: float) -> None:
 def create_user(name: str, max_age: float) -> User:
     _purge_expired_sessions(max_age)
     user_id = str(uuid.uuid4())[:8]
-    user = User(user_id, name or f'Anonymous{user_id}')
+    user = User(user_id, name)
     _authorized_users[user_id] = user
     return user
 

@@ -3,11 +3,9 @@
     "noEmit": true,
     "target": "esnext",
     "module": "nodenext",
-    "outDir": "./dist",
     "rewriteRelativeImportExtensions": true,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
-    "strict": true,
-    "strictNullChecks": true
+    "strict": true
   }
 }

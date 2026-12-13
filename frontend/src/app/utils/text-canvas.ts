@@ -16,14 +16,10 @@ export const textCanvas = async (
   const canvasWidth = ratio > 1 ? 256 : 256 * ratio
   const canvasHeight = ratio > 1 ? 256 / ratio : 256
   const canvas = new OffscreenCanvas(canvasWidth, canvasHeight)
-
-  canvas.width = canvasWidth
-  canvas.height = canvasHeight
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = `rgb(${bcolor.r},${bcolor.g},${bcolor.b})`
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.fillStyle = `rgb(${color.r},${color.g},${color.b})`
-  ctx.textBaseline = 'middle'
 
   let lowIdx = 1
   let highIdx = 64 // 128px max

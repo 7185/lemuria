@@ -246,7 +246,6 @@ const savePropdump = async (worldName: string, file: string): Promise<void> => {
 
   const props = await db
     .select({
-      id: prop.id,
       uid: prop.uid,
       date: prop.date,
       name: prop.name,

@@ -24,11 +24,10 @@ export class UserService {
   logout(userId: string) {
     const user = this.authorizedUsers.get(userId)
     if (!user) {
-      return {}
+      return
     }
     this.authorizedUsers.delete(userId)
     this.loggedOut.next(user)
-    return {}
   }
 
   getUser(userId: string): User | null {

@@ -23,7 +23,6 @@ import {
   toArray
 } from 'rxjs'
 import {Box3, Cache, Group, LOD, Vector3} from 'three'
-import type {AvatarAnimationManager} from '../animation/avatar-animation.manager'
 import type {User} from '../user/user.model'
 import type {PropEntry, WorldData, WorldSummary} from './world-api.service'
 import {environment} from '../../environments/environment'
@@ -260,17 +259,7 @@ export class WorldService {
       if (avatarId == null || this.avatarList.length === 0) return
       const avatarEntry = this.avatarList[avatarId] ?? this.avatarList[0]
       this.gestures.set(avatarEntry.explicit)
-      const animationManager: Promise<AvatarAnimationManager> =
-        this.anmSvc.getAvatarAnimationManager(
-          avatarEntry.name,
-          avatarEntry.implicit,
-          avatarEntry.explicit
-        )
-      this.setAvatar(
-        avatarEntry.geometry,
-        animationManager,
-        this.engineSvc.avatar
-      )
+      this.setAvatar(avatarEntry, this.engineSvc.avatar)
       const avatarMap = new Map<number, number>(
         this.settings.get('avatar') || []
       )
@@ -323,20 +312,13 @@ export class WorldService {
       const avatarId =
         u.avatar >= 0 && u.avatar < this.avatarList.length ? u.avatar : 0
       const avatarEntry = this.avatarList[avatarId]
-      const animationManager: Promise<AvatarAnimationManager> =
-        this.anmSvc.getAvatarAnimationManager(
-          avatarEntry.name,
-          avatarEntry.implicit,
-          avatarEntry.explicit
-        )
-      this.setAvatar(avatarEntry.geometry, animationManager, user)
+      this.setAvatar(avatarEntry, user)
     })
   }
 
   destroyWorld() {
     this.cancelChunkLoading()
     this.resetChunks()
-    this.engineSvc.resetChunkLODMap()
     this.uAvatarListener?.unsubscribe()
     this.posSyncSub?.unsubscribe()
     this.posSyncSub = null
@@ -515,11 +497,7 @@ export class WorldService {
     return g
   }
 
-  private async setAvatar(
-    name: string,
-    animationMgr: Promise<AvatarAnimationManager>,
-    group: Group
-  ) {
+  private async setAvatar(avatar: Avatar, group: Group) {
     if (group == null) {
       // User not within this world
       return
@@ -527,8 +505,12 @@ export class WorldService {
     const reqId = ((group.userData.avatarReqId as number) ?? 0) + 1
     group.userData.avatarReqId = reqId
     const [o, mgr] = await Promise.all([
-      firstValueFrom(this.propSvc.loadAvatar(modelName(name))),
-      animationMgr
+      firstValueFrom(this.propSvc.loadAvatar(modelName(avatar.geometry))),
+      this.anmSvc.getAvatarAnimationManager(
+        avatar.name,
+        avatar.implicit,
+        avatar.explicit
+      )
     ])
     if (group.userData.avatarReqId !== reqId) {
       return
@@ -856,17 +838,8 @@ export class WorldService {
     group.name = user.id
     group.position.set(user.x, user.y, user.z)
     group.rotation.set(user.roll, user.yaw, user.pitch)
-    group.userData.player = true
     const avatarEntry = this.avatarList[user.avatar] ?? this.avatarList[0]
-    this.setAvatar(
-      avatarEntry.geometry,
-      this.anmSvc.getAvatarAnimationManager(
-        avatarEntry.name,
-        avatarEntry.implicit,
-        avatarEntry.explicit
-      ),
-      group
-    )
+    this.setAvatar(avatarEntry, group)
     this.engineSvc.addUser(group)
   }
 }

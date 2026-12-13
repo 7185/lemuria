@@ -31,7 +31,6 @@ export class UiControlsComponent {
     'turnRgt',
     'moveLft',
     'moveRgt',
-    'side',
     'run',
     'jmp',
     'moveUp',

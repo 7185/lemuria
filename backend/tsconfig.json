@@ -11,9 +11,6 @@
     "sourceMap": true,
     "outDir": "./dist",
     "rootDir": ".",
-    "paths": {
-      "*": ["./*"]
-    },
     "incremental": true,
     "skipLibCheck": true,
     "strictNullChecks": true,

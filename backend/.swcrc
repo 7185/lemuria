@@ -1,6 +1,5 @@
 {
   "jsc": {
-    "baseUrl": "./",
     "target": "es2023"
   },
   "module": {

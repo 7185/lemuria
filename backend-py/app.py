@@ -5,6 +5,7 @@ import asyncio
 import os
 import time
 import tomllib
+from urllib.parse import urlparse
 
 from cachelib import SimpleCache
 from quart import Quart, render_template, websocket, request, send_from_directory
@@ -45,6 +46,34 @@ app.cache = SimpleCache(
     default_timeout=config['CACHE_DEFAULT_TIMEOUT']
 )
 app.json = OrJSONProvider(app)
+
+SAFE_METHODS = frozenset({'GET', 'HEAD', 'OPTIONS'})
+DEFAULT_PORTS = {'http': 80, 'https': 443}
+
+
+@app.before_request
+def csrf_protect():
+    """Mirror NestJS/Go CrossOriginProtection (Sec-Fetch-Site / Origin vs Host)"""
+    if request.method in SAFE_METHODS:
+        return None
+    sec_fetch_site = request.headers.get('Sec-Fetch-Site')
+    if sec_fetch_site:
+        if sec_fetch_site in ('same-origin', 'none'):
+            return None
+        return {'error': 'Cross-origin request rejected'}, 403
+    origin = request.headers.get('Origin')
+    if not origin:
+        return None
+    parsed = urlparse(origin)
+    default_port = DEFAULT_PORTS.get(parsed.scheme)
+    if default_port is None or not parsed.netloc:
+        return {'error': 'Cross-origin request rejected'}, 403
+    suffix = f':{default_port}'
+    origin_host = parsed.netloc.lower().removesuffix(suffix)
+    host = request.host.lower().removesuffix(suffix)
+    if origin_host != host:
+        return {'error': 'Cross-origin request rejected'}, 403
+    return None
 
 @app.route('/')
 async def index():

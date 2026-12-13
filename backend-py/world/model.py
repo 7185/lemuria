@@ -107,15 +107,11 @@ class World:
             self._resolved = True
 
 
-    @property
-    async def name(self):
-        await self._resolve()
-        return self._name
-
     async def to_dict(self):
+        await self._resolve()
         return {
             'id': self.world_id,
-            'name': await self.name,
+            'name': self._name,
             'welcome': self._welcome,
             'path': self._path,
             'entry': self._entry,

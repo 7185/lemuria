@@ -24,7 +24,6 @@ import type {PropCtl} from '../engine/build.service'
 import {environment} from '../../environments/environment'
 import {BuildService} from '../engine/build.service'
 import {EngineService} from '../engine/engine.service'
-import {InputSystemService} from '../engine/inputsystem.service'
 import {SettingsService} from '../settings/settings.service'
 import {TERRAIN_HOLE_FLAG, TERRAIN_PAGE_SIZE} from '../utils/constants'
 import {disposeMaterial} from '../utils/three'
@@ -63,7 +62,6 @@ export class TerrainService {
   private readonly worldApi = inject(WorldApiService)
   private readonly buildSvc = inject(BuildService)
   private readonly engineSvc = inject(EngineService)
-  private readonly inputSysSvc = inject(InputSystemService)
   private readonly lightingSvc = inject(LightingService)
   private readonly propSvc = inject(PropService)
   private readonly settings = inject(SettingsService)
@@ -603,20 +601,8 @@ flat varying vec2 vCellOrigin;`
     if (page == null || cellX == null || cellZ == null) {
       return
     }
-    let step = 0.5
-    if (this.inputSysSvc.controls['clip']) {
-      step = 0.05
-      if (this.inputSysSvc.controls['run']) {
-        step = 0.01
-      }
-    }
-    let dirX = 0
-    let dirZ = 0
-    if (Math.abs(cameraDirection.x) >= Math.abs(cameraDirection.z)) {
-      dirX = Math.sign(cameraDirection.x)
-    } else {
-      dirZ = Math.sign(cameraDirection.z)
-    }
+    const step = this.buildSvc.getEditStep()
+    const [dirX, dirZ] = this.buildSvc.getCardinalDirection(cameraDirection)
     switch (action) {
       case 'up':
         this.setSelectedCellHeight((height ?? 0) + step)

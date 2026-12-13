@@ -161,9 +161,6 @@ export class PlayerCollider {
     bottomBox.position.set(0, (playerClimbHeight - boxHeight) / 2, 0)
     boundingBox.add(mainBox, topBox, bottomBox)
     boundingBox.position.set(position.x, position.y + boxHeight / 2, position.z)
-    boundingBox.userData.mainBox = mainBox
-    boundingBox.userData.topBox = topBox
-    boundingBox.userData.bottomBox = bottomBox
     this.colliderBox = boundingBox
   }
 

@@ -41,12 +41,12 @@ export class AuthController {
     const user = this.userService.login(login)
     res.cookie(
       config.cookie.accessName,
-      this.authService.signAccessToken(user.id),
+      this.authService.signToken(user.id, 'access'),
       this.cookieOptions(config.cookie.accessPath)
     )
     res.cookie(
       config.cookie.refreshName,
-      this.authService.signRefreshToken(user.id),
+      this.authService.signToken(user.id, 'refresh'),
       this.cookieOptions(config.cookie.refreshPath)
     )
     return user
@@ -83,7 +83,7 @@ export class AuthController {
   ) {
     res.cookie(
       config.cookie.accessName,
-      this.authService.signAccessToken(user.id),
+      this.authService.signToken(user.id, 'access'),
       this.cookieOptions(config.cookie.accessPath)
     )
     return {id: user.id, name: user.name}

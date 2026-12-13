@@ -61,10 +61,6 @@ export class Player {
     return this.entity.position
   }
 
-  set position(pos) {
-    this.entity.position.copy(pos)
-  }
-
   get rotation() {
     return this.entity.rotation
   }
