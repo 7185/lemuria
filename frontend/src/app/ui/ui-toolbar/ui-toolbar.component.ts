@@ -1,7 +1,7 @@
 import type {Vector3Like} from 'three'
 import {KeyValuePipe} from '@angular/common'
-import {Component, inject, signal} from '@angular/core'
-import {takeUntilDestroyed, toObservable} from '@angular/core/rxjs-interop'
+import {Component, computed, effect, inject, signal} from '@angular/core'
+import {toObservable} from '@angular/core/rxjs-interop'
 import {MatBadge} from '@angular/material/badge'
 import {MatIconButton} from '@angular/material/button'
 import {MatDialog} from '@angular/material/dialog'
@@ -95,10 +95,13 @@ export class UiToolbarComponent {
     faVideo
   }
 
-  cameraType = signal(0)
+  cameraType = computed(() => this.settings.select('camera')() ?? 0)
   compassRot = signal(0)
-  home = {world: null, position: null, isNew: true}
-  teleports = signal([])
+  home = computed(() => {
+    const h = this.settings.select('home')()
+    return {world: h?.world ?? null, position: h?.position ?? null, isNew: true}
+  })
+  teleports = computed(() => this.settings.select('teleports')() ?? [])
   userId = signal('')
   strPos = signal(posToString({x: 0, y: 0, z: 0}))
   strAlt = signal(altToString({x: 0, y: 0, z: 0}))
@@ -137,14 +140,9 @@ export class UiToolbarComponent {
         .getWorlds()
         .subscribe((w: {id: number; name: string; users: number}[]) => {
           this.worldSvc.worldList.set(w)
-          const home = this.settings.get('home')
-          this.home = {
-            world: home?.world,
-            position: home?.position,
-            isNew: true
-          }
-          if (this.home.world || this.home.position) {
-            this.teleportSvc.teleport.set({...this.home})
+          const home = this.home()
+          if (home.world || home.position) {
+            this.teleportSvc.teleport.set({...home})
           }
         })
     })
@@ -168,15 +166,7 @@ export class UiToolbarComponent {
         this.compassRot.set(o.theta)
       })
 
-    this.settings.updated.pipe(takeUntilDestroyed()).subscribe(() => {
-      const home = this.settings.get('home')
-      this.home = {
-        world: home?.world,
-        position: home?.position,
-        isNew: true
-      }
-      this.teleports.set(this.settings.get('teleports') || [])
-      this.cameraType.set(this.settings.get('camera') || 0)
+    effect(() => {
       this.engineSvc.setCamera(this.cameraType())
     })
 
@@ -260,8 +250,7 @@ export class UiToolbarComponent {
   }
 
   toggleCamera(): void {
-    this.cameraType.update((type) => (type + 1) % 3)
-    this.settings.set('camera', this.cameraType())
+    this.settings.set('camera', (this.cameraType() + 1) % 3)
   }
 
   joinUser(userId: string) {

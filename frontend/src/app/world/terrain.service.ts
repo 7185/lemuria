@@ -2,7 +2,7 @@ import type {Observable} from 'rxjs'
 import type {Vector3} from 'three'
 import type {BVHOptions, MeshBVH} from 'three-mesh-bvh'
 import {HttpClient} from '@angular/common/http'
-import {inject, Service, signal} from '@angular/core'
+import {effect, inject, Service, signal} from '@angular/core'
 import {catchError, EMPTY, finalize, forkJoin, from, map, of} from 'rxjs'
 import {
   BufferAttribute,
@@ -85,8 +85,8 @@ export class TerrainService {
     this.buildSvc.cellControl.subscribe(({action, cameraDirection}) => {
       this.handleCellControl(action, cameraDirection)
     })
-    this.settings.updated.subscribe(() => {
-      const filtering = this.settings.get('textureFiltering') ?? true
+    effect(() => {
+      const filtering = this.settings.select('textureFiltering')() ?? true
       if (filtering === this.textureFiltering) {
         return
       }

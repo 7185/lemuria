@@ -869,31 +869,18 @@ export class EngineService {
       return
     }
     const prop = this.pointedProp().obj
-    const activate = prop?.userData?.activate
-    if (activate == null) {
+    if (prop?.userData?.activate == null) {
       return
     }
-
-    if (activate.teleport != null) {
-      this.propActionSvc.teleportPlayer(
-        activate.teleport,
-        this.player.position,
-        this.yaw
-      )
-    } else if (activate.warp != null) {
-      this.propActionSvc.teleportPlayer(
-        activate.warp,
-        this.player.position,
-        this.yaw,
-        true
-      )
-    }
-
-    if (prop != null) {
-      this.propActionSvc.clickProp(prop)
-      // Needed since the prop's state might have just changed
-      this.handleShownProp(prop)
-    }
+    this.propActionSvc.triggerNavigation(
+      prop,
+      'activate',
+      this.player.position,
+      this.yaw
+    )
+    this.propActionSvc.clickProp(prop)
+    // Needed since the prop's state might have just changed
+    this.handleShownProp(prop)
   }
 
   private rightClick(event: MouseEvent) {
@@ -962,11 +949,7 @@ export class EngineService {
       ) {
         if (!this.bumpedObjects.has(prop)) {
           this.bumpedObjects.add(prop)
-          this.triggerBump(prop)
-          if (
-            prop.userData.bump?.teleport != null ||
-            prop.userData.bump?.warp != null
-          ) {
+          if (this.triggerBump(prop)) {
             break
           }
         }
@@ -976,28 +959,20 @@ export class EngineService {
     }
   }
 
-  private triggerBump(prop: Group) {
-    const bump = prop.userData.bump
-    if (bump == null) {
-      return
+  private triggerBump(prop: Group): boolean {
+    if (prop.userData.bump == null) {
+      return false
     }
-    if (bump.teleport != null) {
-      this.propActionSvc.teleportPlayer(
-        bump.teleport,
-        this.player.position,
-        this.yaw
-      )
-    } else if (bump.warp != null) {
-      this.propActionSvc.teleportPlayer(
-        bump.warp,
-        this.player.position,
-        this.yaw,
-        true
-      )
-    }
+    const navigated = this.propActionSvc.triggerNavigation(
+      prop,
+      'bump',
+      this.player.position,
+      this.yaw
+    )
     this.propActionSvc.bumpProp(prop)
     // Needed since the prop's state might have just changed
     this.handleShownProp(prop)
+    return navigated
   }
 
   private updateSound() {

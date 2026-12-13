@@ -1,6 +1,130 @@
 import type {CstNode, IToken} from 'chevrotain'
 
-// Commands
+// Public AST types
+
+export type ActionTrigger = 'activate' | 'adone' | 'bump' | 'create'
+
+export interface ActionColor {
+  r: number
+  g: number
+  b: number
+}
+
+export interface ActionVec3 {
+  x: number
+  y: number
+  z: number
+}
+
+export interface ActionCoordinates {
+  type?: 'relative' | 'absolute'
+  x?: number
+  y?: number
+  ns?: number
+  ew?: number
+  altitude?: number
+  direction?: number
+}
+
+export type ParsedActionCommand =
+  | {
+      commandType: 'animate'
+      mask: boolean
+      tag?: string
+      targetName: string
+      animation: string
+      imageCount: number
+      frameCount: number
+      frameDelay: number
+      frameList: number[]
+    }
+  | {commandType: 'astart'; targetName?: string; loop?: boolean}
+  | {commandType: 'astop'; targetName?: string}
+  | {commandType: 'color'; color: ActionColor; targetName?: string}
+  | {
+      commandType: 'corona'
+      resource: string
+      mask?: string
+      size?: number
+      targetName?: string
+    }
+  | {commandType: 'examine'}
+  | {
+      commandType: 'light'
+      type?: string
+      color?: ActionColor
+      brightness?: number
+      radius?: number
+      fx?: string
+      time?: number
+      angle?: number
+      pitch?: number
+      targetName?: string
+    }
+  | {
+      commandType: 'media'
+      url: string
+      radius?: number
+      targetName?: string
+    }
+  | {
+      commandType: 'move'
+      distance: ActionVec3
+      time?: number
+      wait?: number
+      loop?: boolean
+      reset?: boolean
+      sync?: boolean
+      targetName?: string
+    }
+  | {commandType: 'name'; targetName: string}
+  | {commandType: 'noise'; resource: string}
+  | {
+      commandType: 'picture'
+      resource: string
+      update?: number
+      targetName?: string
+    }
+  | {
+      commandType: 'rotate'
+      speed: ActionVec3
+      time?: number
+      wait?: number
+      loop?: boolean
+      reset?: boolean
+      sync?: boolean
+      targetName?: string
+    }
+  | {
+      commandType: 'sign'
+      text?: string
+      color?: ActionColor
+      bcolor?: ActionColor
+      targetName?: string
+    }
+  | {commandType: 'solid'; value: boolean; targetName?: string}
+  | {commandType: 'sound'; resource: string; targetName?: string}
+  | {
+      commandType: 'teleport'
+      worldName?: string
+      coordinates?: ActionCoordinates
+    }
+  | {
+      commandType: 'texture'
+      texture: string
+      mask?: string
+      tag?: string
+      targetName?: string
+    }
+  | {commandType: 'url'; resource: string}
+  | {commandType: 'visible'; value: boolean; targetName?: string}
+  | {commandType: 'warp'; coordinates?: ActionCoordinates}
+
+export type ParsedActions = Partial<
+  Record<ActionTrigger, ParsedActionCommand[]>
+>
+
+// Internal Chevrotain CST contexts
 
 export interface AnimateCommandCtx {
   Resource: IToken[]
@@ -69,6 +193,7 @@ export interface SolidCommandCtx {
   Resource?: IToken[]
   boolean: CstNode[]
 }
+
 export interface SoundCommandCtx {
   Resource: IToken[]
   nameParameter?: CstNode[]
@@ -224,7 +349,7 @@ export interface TextureArgsCtx {
   tagParameter?: CstNode[]
 }
 
-// Generic interfaces
+// Generic CST contexts
 
 export interface BooleanCtx {
   Enabled: IToken[]

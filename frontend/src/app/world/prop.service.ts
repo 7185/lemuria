@@ -60,8 +60,8 @@ export class PropService {
     this.rwxPropLoader.setRWXMaterialManager(this.rwxMaterialManager)
     this.basicLoader.setFflate(fflate).setUseBasicMaterial(true)
 
-    this.settings.updated.subscribe(() => {
-      const filtering = this.settings.get('textureFiltering') ?? true
+    effect(() => {
+      const filtering = this.settings.select('textureFiltering')() ?? true
       if (filtering === this.textureFiltering) {
         return
       }

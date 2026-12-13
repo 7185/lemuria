@@ -1,3 +1,4 @@
+import type {ParsedActions} from '@lemuria/action-parser'
 import {Service} from '@angular/core'
 import {BufferAttribute, BufferGeometry} from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
@@ -60,7 +61,7 @@ export class WorkerService {
     })
   }
 
-  parseAction(act: string): Promise<Record<string, object[]>> {
+  parseAction(act: string): Promise<ParsedActions> {
     return this.send(this.actionWorker, {type: 'parseActionRequest', act})
   }
 

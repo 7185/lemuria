@@ -45,6 +45,11 @@ export const stringToPos = (pos: string): Vector3Like => {
   return r
 }
 
+export const stripExt = (name: string): string => {
+  const dot = name.lastIndexOf('.')
+  return dot !== -1 ? name.substring(0, dot) : name
+}
+
 export const modelName = (name: string) => {
   if (name.endsWith('.rwx')) {
     return name

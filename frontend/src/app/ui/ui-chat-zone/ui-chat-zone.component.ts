@@ -1,4 +1,4 @@
-import {Component, inject, signal, viewChild} from '@angular/core'
+import {Component, computed, inject, signal, viewChild} from '@angular/core'
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop'
 import {FormsModule} from '@angular/forms'
 import {MatIconButton} from '@angular/material/button'
@@ -54,7 +54,9 @@ export class UiChatZoneComponent {
   protected messages: Message[] = []
   protected message = ''
   protected chatActive = signal(false)
-  protected verticalChat = signal(true)
+  protected verticalChat = computed(
+    () => this.settings.select('verticalChat')() ?? true
+  )
   protected names = {}
   protected colors = {}
 
@@ -70,9 +72,6 @@ export class UiChatZoneComponent {
       this.messages.push(msg)
       if (this.virtualScroller() == null) return
       this.virtualScroller().scrollInto(msg)
-    })
-    this.settings.updated.pipe(takeUntilDestroyed()).subscribe(() => {
-      this.verticalChat.set(this.settings.get('verticalChat') ?? true)
     })
   }
 

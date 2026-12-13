@@ -1,10 +1,11 @@
 /// <reference lib="webworker" />
 
+import type {ParsedActions} from '@lemuria/action-parser'
 import {Action} from '@lemuria/action-parser'
 import {textCanvas} from '../utils/text-canvas'
 
 const actionParser = new Action()
-const actionCache = new Map<string, Record<string, object[]>>()
+const actionCache = new Map<string, ParsedActions>()
 
 addEventListener('message', async ({data}) => {
   if (data.type === 'textCanvasRequest') {

@@ -2,6 +2,7 @@ import type {CstNode, IToken} from 'chevrotain'
 import {Lexer} from 'chevrotain'
 import type {
   ActionCtx,
+  ActionTrigger,
   AngleParameterCtx,
   AnimateCommandCtx,
   AstartCommandCtx,
@@ -25,6 +26,8 @@ import type {
   NameCommandCtx,
   NameParameterCtx,
   NoiseCommandCtx,
+  ParsedActionCommand,
+  ParsedActions,
   PictureArgsCtx,
   PictureCommandCtx,
   PitchParameterCtx,
@@ -47,7 +50,7 @@ import type {
   VisibleCommandCtx,
   WaitParameterCtx,
   WarpCommandCtx
-} from './action.interfaces.ts'
+} from './action.types.ts'
 import {ActionParser, allTokens} from './action.parser.ts'
 import {
   colorStringToRGB,
@@ -438,22 +441,22 @@ class ActionVisitor extends BaseActionVisitor {
     return this.visit((Object.values(ctx) as CstNode[][])[0])
   }
 
-  trigger(ctx: TriggerCtx) {
+  trigger(ctx: TriggerCtx): ActionTrigger {
     return (
       ctx.Create ||
       ctx.Activate ||
       ctx.Bump ||
       ctx.Adone
-    )[0].image.toLowerCase()
+    )[0].image.toLowerCase() as ActionTrigger
   }
 
-  action(ctx: ActionCtx) {
-    const type = this.visit(ctx.trigger)
+  action(ctx: ActionCtx): ParsedActions {
+    const type = this.visit(ctx.trigger) as ActionTrigger
     const commands = ctx.command.map((command) => this.visit(command))
-    const result: Record<string, object[]> = {}
+    const result: ParsedActions = {}
 
     // Filter out duplicate commands of the same type, keeping only the last one
-    const commandMap = new Map<string, object>()
+    const commandMap = new Map<string, ParsedActionCommand>()
     for (const command of commands) {
       if (command != null && Object.keys(command).length) {
         // If targetName or tag is present, duplicate commands are allowed
@@ -481,10 +484,12 @@ class ActionVisitor extends BaseActionVisitor {
  * Should be instanciated only once
  */
 export class Action {
-  private visitor: ActionVisitor
-  private lexer: Lexer
+  private readonly parser: ActionParser
+  private readonly visitor: ActionVisitor
+  private readonly lexer: Lexer
 
   constructor() {
+    this.parser = new ActionParser()
     this.visitor = new ActionVisitor()
     this.lexer = new Lexer(allTokens, {
       ensureOptimizations: true,
@@ -492,8 +497,8 @@ export class Action {
     })
   }
 
-  parse(inputText: string) {
-    const finalResult: Record<string, object[]> = {}
+  parse(inputText: string): ParsedActions {
+    const finalResult: ParsedActions = {}
     if (!inputText) return finalResult
 
     const rawActions = splitActions(inputText)
@@ -503,16 +508,16 @@ export class Action {
       if (!trimmed) continue
 
       const lexResult = this.lexer.tokenize(trimmed)
-      parserInstance.input = lexResult.tokens
+      this.parser.input = lexResult.tokens
 
-      const cst = parserInstance.action()
+      const cst = this.parser.action()
 
       // Keep action if no error is found
-      if (parserInstance.errors.length === 0 && cst) {
-        const actionResult = this.visitor.visit(cst) as Record<string, object[]>
+      if (this.parser.errors.length === 0 && cst) {
+        const actionResult = this.visitor.visit(cst) as ParsedActions
 
         // Merge actions but keep only the first one on duplicates of the same type
-        for (const key of Object.keys(actionResult)) {
+        for (const key of Object.keys(actionResult) as ActionTrigger[]) {
           if (key && !finalResult[key]) {
             finalResult[key] = actionResult[key]
           }
@@ -523,7 +528,7 @@ export class Action {
     return finalResult
   }
 
-  debug(inputText: string) {
+  debug(inputText: string): string {
     if (!inputText) return 'OK'
 
     const rawActions = splitActions(inputText)
@@ -533,12 +538,12 @@ export class Action {
       if (!trimmed) continue
 
       const lexResult = this.lexer.tokenize(trimmed)
-      parserInstance.input = lexResult.tokens
+      this.parser.input = lexResult.tokens
 
-      parserInstance.action()
+      this.parser.action()
 
-      if (parserInstance.errors.length > 0) {
-        return parserInstance.errors[0].message
+      if (this.parser.errors.length > 0) {
+        return this.parser.errors[0].message
       }
     }
 

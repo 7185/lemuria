@@ -1,3 +1,4 @@
+import type {ActionTrigger, ParsedActionCommand} from '@lemuria/action-parser'
 import type {Observable} from 'rxjs'
 import type {
   LineBasicMaterial,
@@ -44,42 +45,20 @@ import {TeleportService} from '../engine/teleport.service'
 import {SettingsService} from '../settings/settings.service'
 import {COLORS} from '../utils/constants'
 import {disposeMaterial, getObjectsByUserData} from '../utils/three'
-import {posToStringYaw, rgbToHex} from '../utils/utils'
+import {posToStringYaw, rgbToHex, stripExt} from '../utils/utils'
 import {WorkerService} from '../worker/worker.service'
 import {PropService} from './prop.service'
 
-const triggers = ['activate', 'adone', 'bump', 'create'] as const
-type Trigger = (typeof triggers)[number]
-
-interface ActionCommand {
-  commandType?: string
-  targetName?: string
-  mask?: string | boolean
-  tag?: string
-  animation?: string
-  imageCount?: number
-  frameCount?: number
-  frameDelay?: number
-  frameList?: number[]
-  loop?: boolean
-  reset?: boolean
-  color?: {r: number; g: number; b: number}
-  bcolor?: {r: number; g: number; b: number}
-  resource?: string
-  size?: number
-  brightness?: number
-  radius?: number
-  fx?: string
-  url?: string
-  distance?: {x: number; y: number; z: number}
-  speed?: {x: number; y: number; z: number}
-  time?: number
-  wait?: number
-  text?: string
-  value?: boolean
-  texture?: string
-  coordinates?: Record<string, unknown>
-  worldName?: string
+const triggers: ActionTrigger[] = ['activate', 'adone', 'bump', 'create']
+const commandPriority: Partial<
+  Record<ParsedActionCommand['commandType'], number>
+> = {
+  name: 0,
+  light: 1,
+  texture: 1,
+  corona: 3,
+  picture: 3,
+  sign: 3
 }
 
 @Service()
@@ -173,9 +152,15 @@ export class PropActionService {
     this.resetActions(prop)
     try {
       const parsedActions = await this.workerSvc.parseAction(prop.userData.act)
-      Object.entries(parsedActions).forEach(([trigger, action]) =>
-        this.parseAction(prop, trigger as Trigger, action as ActionCommand[])
-      )
+      for (const [trigger, commands] of Object.entries(parsedActions)) {
+        if (commands?.length) {
+          prop.userData[trigger] = [...commands].sort(
+            (a, b) =>
+              (commandPriority[a.commandType] ?? 2) -
+              (commandPriority[b.commandType] ?? 2)
+          )
+        }
+      }
     } catch (error) {
       console.error('Error parsing actions:', error)
     }
@@ -242,159 +227,179 @@ export class PropActionService {
       : child.material
   }
 
-  /**
-   * Parse every action for the given trigger
-   * @param prop The prop to check
-   * @param trigger The trigger string (e.g. create)
-   * @param commands The parsed object for this trigger
-   */
-  private parseAction(
+  private applyToTargets(
     prop: Group,
-    trigger: Trigger,
-    commands: ActionCommand[]
+    targetName: string | undefined,
+    callback: (target: Group) => void
   ) {
-    const action: Record<string, unknown> = {}
-    prop.userData[trigger] = action
-    const push = (key: string, entry: object) => {
-      const list = (action[key] as object[] | undefined) ?? []
-      list.push(entry)
-      action[key] = list
+    if (targetName == null) {
+      callback(prop)
+      return
     }
-    const stripExt = (name: string) => {
-      const dot = name.lastIndexOf('.')
-      return dot !== -1 ? name.substring(0, dot) : name
+    getObjectsByUserData(
+      prop.parent!.parent!.parent!,
+      'name',
+      targetName
+    ).forEach((child) => {
+      callback(child as Group)
+      this.propUpdated.next(child as Group)
+    })
+  }
+
+  /**
+   * Execute commands for the provided trigger
+   * @param prop
+   * @param trigger
+   */
+  triggerAction(prop: Group, trigger: ActionTrigger) {
+    const commands = prop.userData[trigger] as ParsedActionCommand[] | undefined
+    // A prop with no parent means it's being deleted
+    if (commands == null || prop.parent == null) {
+      return
     }
     const allowNav = trigger !== 'create' && trigger !== 'adone'
 
     for (const cmd of commands) {
       switch (cmd.commandType) {
-        case 'animate':
-          push('animate', {
-            mask: cmd.mask,
-            tag: cmd.tag,
-            targetName: cmd.targetName === 'me' ? null : cmd.targetName,
-            animation: cmd.animation,
-            imageCount: cmd.imageCount,
-            frameCount: cmd.frameCount,
-            frameDelay: cmd.frameDelay,
-            frameList: cmd.frameList?.length
-              ? cmd.frameList
-              : Array.from({length: cmd.imageCount ?? 0}, (_, i) => i + 1)
+        case 'name':
+          prop.userData.name = cmd.targetName
+          break
+        case 'animate': {
+          const targetName =
+            cmd.targetName === 'me' ? undefined : cmd.targetName
+          this.applyToTargets(prop, targetName, (target) => {
+            target.userData.animate = {
+              ...cmd,
+              targetName: targetName ?? null,
+              frameList: cmd.frameList.length
+                ? [...cmd.frameList]
+                : Array.from({length: cmd.imageCount}, (_, i) => i + 1)
+            }
           })
           break
+        }
         case 'astart':
-          push('astart', {
-            loop: cmd.loop ?? false,
-            targetName: cmd.targetName
+          this.applyToTargets(prop, cmd.targetName, (target) => {
+            this.animateStart(target, cmd.loop ?? false)
           })
           break
         case 'astop':
-          push('astop', {targetName: cmd.targetName})
-          break
-        case 'color':
-          push('color', {color: cmd.color, targetName: cmd.targetName})
-          break
-        case 'corona':
-          push('corona', {
-            texture: cmd.resource,
-            size: cmd.size,
-            targetName: cmd.targetName
-          })
-          break
-        case 'examine':
-          action['examine'] = true
-          break
-        case 'light':
-          push('light', {
-            color: cmd.color
-              ? rgbToHex(cmd.color.r, cmd.color.g, cmd.color.b)
-              : COLORS.white,
-            brightness: cmd.brightness,
-            radius: cmd.radius,
-            fx: cmd.fx,
-            targetName: cmd.targetName
-          })
-          break
-        case 'media':
-          push('media', {url: cmd.url, targetName: cmd.targetName})
-          break
-        case 'move':
-          push('move', {
-            distance: cmd.distance,
-            time: cmd.time || 1,
-            loop: cmd.loop || false,
-            reset: cmd.reset || false,
-            wait: cmd.wait || 0,
-            waiting: 0,
-            completion: 0,
-            direction: 1,
-            targetName: cmd.targetName
-          })
-          break
-        case 'name':
-          action['name'] = cmd.targetName
-          break
-        case 'noise':
-          action['noise'] = {url: cmd.resource}
-          break
-        case 'rotate':
-          push('rotate', {
-            speed: cmd.speed,
-            time: cmd.time || null,
-            loop: cmd.loop || false,
-            reset: cmd.reset || false,
-            wait: cmd.wait || 0,
-            waiting: 0,
-            completion: 0,
-            direction: 1,
-            targetName: cmd.targetName
-          })
-          break
-        case 'sign':
-          push('sign', {
-            text: cmd.text,
-            color: cmd.color,
-            bcolor: cmd.bcolor,
-            targetName: cmd.targetName
+          this.applyToTargets(prop, cmd.targetName, (target) => {
+            this.animateStop(target)
           })
           break
         case 'solid':
-          push('solid', {value: cmd.value, targetName: cmd.targetName})
+          this.applyToTargets(prop, cmd.targetName, (target) => {
+            target.userData.notSolid = !cmd.value
+          })
           break
-        case 'sound':
-          push('sound', {url: cmd.resource, targetName: cmd.targetName})
+        case 'visible':
+          this.applyToTargets(prop, cmd.targetName, (target) => {
+            target.userData.notVisible = !cmd.value
+            const layer = target.userData.notVisible ? 1 : 0
+            target.traverse((child: Object3D) => {
+              if (child instanceof Mesh || child instanceof LineSegments) {
+                child.layers.set(layer)
+              }
+            })
+          })
           break
-        case 'picture':
-          push('picture', {url: cmd.resource, targetName: cmd.targetName})
+        case 'color':
+          this.applyToTargets(prop, cmd.targetName, (target) => {
+            this.applyTexture(target, null, null, null, cmd.color)
+          })
           break
         case 'texture':
-          push('texture', {
-            texture: cmd.texture != null ? stripExt(cmd.texture) : cmd.texture,
-            mask: typeof cmd.mask === 'string' ? stripExt(cmd.mask) : cmd.mask,
-            tag: cmd.tag,
-            targetName: cmd.targetName
+          this.applyToTargets(prop, cmd.targetName, (target) => {
+            target.userData.texturing = this.applyTexture(
+              target,
+              stripExt(cmd.texture),
+              cmd.mask != null ? stripExt(cmd.mask) : null,
+              cmd.tag
+            )
+          })
+          break
+        case 'picture':
+          this.applyToTargets(prop, cmd.targetName, (target) => {
+            ;(target.userData.texturing ?? of(null)).subscribe(() =>
+              this.makePicture(target, cmd.resource)
+            )
+          })
+          break
+        case 'sign':
+          this.applyToTargets(prop, cmd.targetName, (target) => {
+            ;(target.userData.texturing ?? of(null)).subscribe(() =>
+              this.makeSign(target, cmd.text, cmd.color, cmd.bcolor)
+            )
+          })
+          break
+        case 'noise':
+          this.makeNoise(prop, cmd.resource)
+          break
+        case 'sound':
+          this.applyToTargets(prop, cmd.targetName, (target) => {
+            target.userData.sound = cmd.resource
+          })
+          break
+        case 'light':
+          this.applyToTargets(prop, cmd.targetName, (target) => {
+            target.userData.light = {
+              color: cmd.color
+                ? rgbToHex(cmd.color.r, cmd.color.g, cmd.color.b)
+                : COLORS.white,
+              brightness: cmd.brightness,
+              radius: cmd.radius,
+              fx: cmd.fx
+            }
+          })
+          break
+        case 'corona':
+          // Runs after light via commandPriority
+          this.applyToTargets(prop, cmd.targetName, (target) => {
+            target.userData.corona = {texture: cmd.resource, size: cmd.size}
+            this.makeCorona(target)
           })
           break
         case 'url':
           if (allowNav) {
-            action['url'] = {address: cmd.resource}
+            this.openUrl(cmd.resource)
           }
           break
-        case 'teleport':
-          if (allowNav) {
-            action['teleport'] = {
-              ...cmd.coordinates,
-              worldName: cmd.worldName ?? null
+        case 'move':
+          this.applyToTargets(prop, cmd.targetName, (target) => {
+            target.userData.animation = target.userData.animation || {}
+            target.userData.animation.move = {
+              distance: {...cmd.distance},
+              time: cmd.time || 1,
+              loop: cmd.loop || false,
+              reset: cmd.reset || false,
+              wait: cmd.wait || 0,
+              waiting: 0,
+              completion: 0,
+              direction: 1
             }
-          }
+            // Reset on show
+            target.position
+              .copy(target.userData.posOrig)
+              .sub(target.parent.parent.position)
+          })
           break
-        case 'visible':
-          push('visible', {value: cmd.value, targetName: cmd.targetName})
-          break
-        case 'warp':
-          if (allowNav) {
-            action['warp'] = {...cmd.coordinates}
-          }
+        case 'rotate':
+          this.applyToTargets(prop, cmd.targetName, (target) => {
+            target.userData.animation = target.userData.animation || {}
+            target.userData.animation.rotate = {
+              speed: {...cmd.speed},
+              time: cmd.time || null,
+              loop: cmd.loop || false,
+              reset: cmd.reset || false,
+              wait: cmd.wait || 0,
+              waiting: 0,
+              completion: 0,
+              direction: 1
+            }
+            // Reset on show
+            target.rotation.copy(target.userData.rotOrig)
+          })
           break
         default:
           break
@@ -402,158 +407,32 @@ export class PropActionService {
     }
   }
 
-  /**
-   * Applies command on prop and remote named props
-   * @param prop
-   * @param commandArray
-   * @param callback
-   */
-  private applyCommand(
+  triggerNavigation(
     prop: Group,
-    commandArray: ActionCommand[],
-    callback: (target: Group, command: ActionCommand) => void
-  ) {
-    for (const command of commandArray) {
-      if (command.targetName == null) {
-        callback(prop, command)
-      } else {
-        getObjectsByUserData(
-          prop.parent!.parent!.parent!,
-          'name',
-          command.targetName
-        ).forEach((child) => {
-          callback(child as Group, command)
-          this.propUpdated.next(child as Group)
-        })
-      }
+    trigger: ActionTrigger,
+    playerPosition: Vector3,
+    playerYaw: number
+  ): boolean {
+    const commands = prop.userData[trigger] as ParsedActionCommand[] | undefined
+    if (commands == null) {
+      return false
     }
-  }
-
-  /**
-   * Execute commands for the provided trigger
-   * @param prop
-   * @param trigger
-   * @returns
-   */
-  triggerAction(prop: Group, trigger: Trigger) {
-    const action = prop.userData[trigger]
-    // A prop with no parent means it's being deleted
-    if (action == null || prop.parent == null) {
-      return
+    const nav =
+      commands.find((c) => c.commandType === 'teleport') ??
+      commands.find((c) => c.commandType === 'warp')
+    if (nav == null) {
+      return false
     }
-    if (action.name != null) {
-      prop.userData.name = action.name
-    }
-    if (action.animate != null) {
-      this.applyCommand(prop, action.animate, (target: Group, command) => {
-        target.userData.animate = {
-          ...command,
-          frameList: command.frameList ? [...command.frameList] : []
-        }
-      })
-    }
-    if (action.astart != null) {
-      this.applyCommand(prop, action.astart, (target: Group, command) => {
-        this.animateStart(target, command.loop)
-      })
-    }
-    if (action.astop != null) {
-      this.applyCommand(prop, action.astop, (target: Group, _: unknown) => {
-        this.animateStop(target)
-      })
-    }
-    if (action.solid != null) {
-      this.applyCommand(prop, action.solid, (target: Group, command) => {
-        target.userData.notSolid = !(command.value ?? true)
-      })
-    }
-    if (action.visible != null) {
-      this.applyCommand(prop, action.visible, (target: Group, command) => {
-        target.userData.notVisible = !(command.value ?? true)
-        const layer = target.userData.notVisible ? 1 : 0
-        target.traverse((child: Object3D) => {
-          if (child instanceof Mesh || child instanceof LineSegments) {
-            child.layers.set(layer)
-          }
-        })
-      })
-    }
-    if (action.color != null) {
-      this.applyCommand(prop, action.color, (target: Group, command) => {
-        this.applyTexture(target, null, null, null, command.color)
-      })
-    }
-    if (action.texture != null) {
-      this.applyCommand(prop, action.texture, (target: Group, command) => {
-        target.userData.texturing = this.applyTexture(
-          target,
-          command.texture,
-          typeof command.mask === 'string' ? command.mask : null,
-          command.tag
-        )
-      })
-    }
-    if (action.picture != null) {
-      this.applyCommand(prop, action.picture, (target: Group, command) => {
-        ;(target.userData.texturing ?? of(null)).subscribe(() =>
-          this.makePicture(target, command.url)
-        )
-      })
-    }
-    if (action.sign != null) {
-      this.applyCommand(prop, action.sign, (target: Group, command) => {
-        ;(target.userData.texturing ?? of(null)).subscribe(() =>
-          this.makeSign(target, command.text, command.color, command.bcolor)
-        )
-      })
-    }
-    if (action.noise != null) {
-      this.makeNoise(prop, action.noise.url)
-    }
-    if (action.sound != null) {
-      this.applyCommand(prop, action.sound, (target: Group, command) => {
-        target.userData.sound = command.url
-      })
-    }
-    if (action.light != null) {
-      this.applyCommand(prop, action.light, (target: Group, command) => {
-        target.userData.light = {...command}
-      })
-    }
-    if (action.corona != null) {
-      // Should ALWAYS be checked after light
-      this.applyCommand(prop, action.corona, (target: Group, command) => {
-        target.userData.corona = {...command}
-        this.makeCorona(target)
-      })
-    }
-    if (action.url != null) {
-      this.openUrl(action.url.address)
-    }
-    if (action.move != null) {
-      this.applyCommand(prop, action.move, (target: Group, command) => {
-        target.userData.animation = target.userData.animation || {}
-        target.userData.animation.move = {
-          ...command,
-          distance: command.distance ? {...command.distance} : undefined
-        }
-        // Reset on show
-        target.position
-          .copy(target.userData.posOrig)
-          .sub(target.parent.parent.position)
-      })
-    }
-    if (action.rotate != null) {
-      this.applyCommand(prop, action.rotate, (target: Group, command) => {
-        target.userData.animation = target.userData.animation || {}
-        target.userData.animation.rotate = {
-          ...command,
-          speed: command.speed ? {...command.speed} : undefined
-        }
-        // Reset on show
-        target.rotation.copy(target.userData.rotOrig)
-      })
-    }
+    this.teleportPlayer(
+      {
+        ...nav.coordinates,
+        worldName: nav.commandType === 'teleport' ? nav.worldName : undefined
+      },
+      playerPosition,
+      playerYaw,
+      nav.commandType === 'warp'
+    )
+    return true
   }
 
   private animateStart(prop: Group, loop = false) {

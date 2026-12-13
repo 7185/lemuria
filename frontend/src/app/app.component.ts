@@ -15,7 +15,7 @@ export class AppComponent {
 
   constructor() {
     const browserLang =
-      (this.settings.get('lang') as string) ??
+      this.settings.get('lang') ??
       getBrowserLang() ??
       this.translocoSvc.getDefaultLang()
 
