@@ -3,9 +3,8 @@ import axios from 'axios'
 import WebSocket from 'ws'
 
 const AUTH_COOKIE = 'lemuria_token_access'
-const DEBUG = false
 
-interface UserData {
+export interface UserData {
   id: string
   name: string
   avatar: number
@@ -20,13 +19,13 @@ interface UserData {
   pitch?: number
 }
 
-interface WorldData {
+export interface WorldData {
   id: number
   name: string
   users: number
 }
 
-interface PositionData {
+export interface PositionData {
   pos: {x: number; y: number; z: number}
   ori: {x: number; y: number; z: number}
   state: string
@@ -40,31 +39,33 @@ type BotMessage =
   | {type: 'msg'; user: string; data: string}
   | {type: 'pos'; user: string; data: PositionData}
 
-class User {
+export interface BotEvents {
+  connected: () => void | Promise<void>
+  disconnected: () => void | Promise<void>
+  msg: (userId: string, msg: string) => void | Promise<void>
+  selfMsg: (msg: string) => void | Promise<void>
+  userAvatar: (userId: string, avatar: number) => void | Promise<void>
+  userJoin: (userId: string) => void | Promise<void>
+  userList: () => void | Promise<void>
+  userPart: (userId: string) => void | Promise<void>
+  userPos: (userId: string, data: PositionData) => void | Promise<void>
+}
+
+export class User {
   name: string
-  world: number
-  x: number
-  y: number
-  z: number
-  roll: number
-  yaw: number
-  pitch: number
-  avatar: number
-  state: string
-  gesture: string | null
+  world = 0
+  x = 0
+  y = 0
+  z = 0
+  roll = 0
+  yaw = 0
+  pitch = 0
+  avatar = 0
+  state = 'idle'
+  gesture: string | null = null
 
   constructor(name = '') {
     this.name = name
-    this.world = 0
-    this.x = 0
-    this.y = 0
-    this.z = 0
-    this.roll = 0
-    this.yaw = 0
-    this.pitch = 0
-    this.avatar = 0
-    this.state = 'idle'
-    this.gesture = null
   }
 
   setPosition(x = 0, y = 0, z = 0, roll = 0, yaw = 0, pitch = 0): void {
@@ -77,28 +78,26 @@ class User {
   }
 }
 
-class Bot extends User {
-  webUrl: string
-  wsUrl: string
-  ws: WebSocket | null
+export class Bot {
+  readonly user: User
+  readonly webUrl: string
+  readonly wsUrl: string
   loggingEnabled: boolean
-  connected: boolean
-  handlers: Record<string, () => void>
-  userlist: Record<string, User>
-  worldlist: Record<number, {name: string; users: number}>
-  cookiejar: Record<string, string>
+  connected = false
+  userlist: Record<string, User> = {}
+  worldlist: Record<number, {name: string; users: number}> = {}
+  private ws: WebSocket | null = null
+  private accessToken: string | null = null
+  private readonly listeners = new Map<
+    keyof BotEvents,
+    ((...args: never[]) => void | Promise<void>)[]
+  >()
 
-  constructor(webUrl: string, wsUrl: string, loggingEnabled = true) {
-    super()
+  constructor(webUrl: string, wsUrl: string, name = '', loggingEnabled = true) {
     this.webUrl = webUrl
     this.wsUrl = wsUrl
-    this.ws = null
+    this.user = new User(name)
     this.loggingEnabled = loggingEnabled
-    this.connected = false
-    this.handlers = {}
-    this.userlist = {}
-    this.worldlist = {}
-    this.cookiejar = {}
   }
 
   log(...args: unknown[]): void {
@@ -107,19 +106,28 @@ class Bot extends User {
     }
   }
 
-  async _callback(name: string, ...parameters: unknown[]): Promise<void> {
-    const instances = [this, ...Object.values(this.handlers)]
-    for (const inst of instances) {
-      const f = (inst as unknown as Record<string, unknown>)[name]
-      if (typeof f !== 'function') continue
-      if (DEBUG) {
-        this.log(`calling ${name}() on instance ${inst.name}`)
-      }
-      await f.apply(inst, parameters)
+  on<K extends keyof BotEvents>(event: K, listener: BotEvents[K]): void {
+    const list = this.listeners.get(event) ?? []
+    list.push(listener as (...args: never[]) => void | Promise<void>)
+    this.listeners.set(event, list)
+  }
+
+  private async emit<K extends keyof BotEvents>(
+    event: K,
+    ...args: Parameters<BotEvents[K]>
+  ): Promise<void> {
+    const callbacks = this.listeners.get(event)
+    if (!callbacks) {
+      return
+    }
+    for (const cb of callbacks) {
+      await (cb as (...a: Parameters<BotEvents[K]>) => void | Promise<void>)(
+        ...args
+      )
     }
   }
 
-  async _processMsg(msg: BotMessage): Promise<void> {
+  private async processMsg(msg: BotMessage): Promise<void> {
     if (!msg.type) {
       this.log('* unknown message')
       return
@@ -131,11 +139,11 @@ class Bot extends User {
         if (user) {
           user.avatar = msg.data
         }
-        await this._callback('on_user_avatar', msg.user, msg.data)
+        await this.emit('userAvatar', msg.user, msg.data)
         break
       }
       case 'join':
-        await this._callback('on_user_join', msg.data)
+        await this.emit('userJoin', msg.data)
         break
       case 'list': {
         this.userlist = {}
@@ -155,29 +163,24 @@ class Bot extends User {
           user.gesture = u.gesture ?? null
           this.userlist[u.id] = user
         }
-        await this._callback('on_user_list')
+        await this.emit('userList')
         break
       }
       case 'msg':
-        await this._callback('on_msg', msg.user, msg.data)
+        await this.emit('msg', msg.user, msg.data)
         break
       case 'part':
-        await this._callback('on_user_part', msg.data)
+        await this.emit('userPart', msg.data)
         break
       case 'pos': {
         const posUser = this.userlist[msg.user]
         if (posUser) {
-          const data = msg.data
-          posUser.x = data.pos.x
-          posUser.y = data.pos.y
-          posUser.z = data.pos.z
-          posUser.roll = data.ori.x
-          posUser.yaw = data.ori.y
-          posUser.pitch = data.ori.z
-          posUser.state = data.state
-          posUser.gesture = data.gesture
+          const {pos, ori, state, gesture} = msg.data
+          posUser.setPosition(pos.x, pos.y, pos.z, ori.x, ori.y, ori.z)
+          posUser.state = state
+          posUser.gesture = gesture
         }
-        await this._callback('on_user_pos', msg.user, msg.data)
+        await this.emit('userPos', msg.user, msg.data)
         break
       }
     }
@@ -195,45 +198,46 @@ class Bot extends User {
 
   async sendMsg(msg: string): Promise<void> {
     await this.send({type: 'msg', data: msg})
-    await this._callback('on_self_msg', msg)
+    await this.emit('selfMsg', msg)
   }
 
   async sendPosition(): Promise<void> {
+    const {x, y, z, roll, yaw, pitch, state, gesture} = this.user
     await this.send({
       type: 'pos',
       data: {
         pos: {
-          x: Number(this.x.toFixed(2)),
-          y: Number(this.y.toFixed(2)),
-          z: Number(this.z.toFixed(2))
+          x: Number(x.toFixed(2)),
+          y: Number(y.toFixed(2)),
+          z: Number(z.toFixed(2))
         },
         ori: {
-          x: Number(this.roll.toFixed(2)),
-          y: Number(this.yaw.toFixed(2)),
-          z: Number(this.pitch.toFixed(2))
+          x: Number(roll.toFixed(2)),
+          y: Number(yaw.toFixed(2)),
+          z: Number(pitch.toFixed(2))
         },
-        state: this.state,
-        gesture: this.gesture
+        state,
+        gesture
       }
     })
   }
 
   async changeAvatar(avatar: number): Promise<void> {
-    this.avatar = avatar
-    await this.send({type: 'avatar', data: this.avatar})
+    this.user.avatar = avatar
+    await this.send({type: 'avatar', data: avatar})
   }
 
   async login(): Promise<void> {
     try {
       const response: AxiosResponse = await axios.post(`${this.webUrl}/auth/`, {
-        login: this.name,
+        login: this.user.name,
         password: 'password'
       })
-      const cookie = response.headers['set-cookie']?.find((cookie) =>
-        cookie.startsWith(AUTH_COOKIE)
+      const cookie = response.headers['set-cookie']?.find((c) =>
+        c.startsWith(`${AUTH_COOKIE}=`)
       )
       if (cookie) {
-        this.cookiejar[AUTH_COOKIE] = cookie.split(';')[0].split('=')[1]
+        this.accessToken = cookie.split(';')[0].split('=')[1] ?? null
       }
     } catch (error) {
       console.error('Login failed:', error)
@@ -241,7 +245,7 @@ class Bot extends User {
   }
 
   private cookieHeader(): Record<string, string> {
-    return {Cookie: `${AUTH_COOKIE}=${this.cookiejar[AUTH_COOKIE]}`}
+    return {Cookie: `${AUTH_COOKIE}=${this.accessToken ?? ''}`}
   }
 
   async getWorldList(): Promise<void> {
@@ -264,7 +268,7 @@ class Bot extends User {
         `${this.webUrl}/world/${worldId}`,
         {headers: this.cookieHeader()}
       )
-      this.world = response.data.id
+      this.user.world = response.data.id
     } catch (error) {
       console.error('Failed to enter world:', error)
     }
@@ -272,7 +276,7 @@ class Bot extends User {
 
   async connect(): Promise<void> {
     await this.login()
-    if (!this.cookiejar[AUTH_COOKIE]) {
+    if (!this.accessToken) {
       return
     }
     await this.getWorldList()
@@ -283,7 +287,7 @@ class Bot extends User {
       try {
         this.log('@ Connected')
         this.connected = true
-        await this._callback('on_connected')
+        await this.emit('connected')
       } catch (error) {
         console.error('Error in open handler:', error)
       }
@@ -293,7 +297,7 @@ class Bot extends User {
       try {
         const raw = data.toString()
         this.log('>', raw)
-        await this._processMsg(JSON.parse(raw))
+        await this.processMsg(JSON.parse(raw))
       } catch (error) {
         console.error('Error handling WebSocket message:', error)
       }
@@ -303,7 +307,7 @@ class Bot extends User {
       try {
         this.connected = false
         this.log('@ Disconnected')
-        await this._callback('on_disconnected')
+        await this.emit('disconnected')
       } catch (error) {
         console.error('Error in close handler:', error)
       }
@@ -318,5 +322,3 @@ class Bot extends User {
     this.connect().catch(console.error)
   }
 }
-
-export {Bot, User}
