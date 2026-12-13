@@ -14,6 +14,7 @@ import {
   Texture
 } from 'three'
 import RWXLoader, {
+  cloneMaterialWithTexture,
   firstClumpName,
   flattenGroup,
   GeometrySampling,
@@ -635,5 +636,39 @@ describe('RWXLoader', () => {
     // 10-vertex bridged hole = 8 tris, 6-vertex hexagon = 4 tris -> 12 tris = 36 indices
     expect(lawsonMesh.geometry.getIndex()!.count).toBe(36)
     expect(earcutMesh.geometry.getIndex()!.count).toBe(36)
+  })
+
+  it('clones RWX materials with texture and manages external animated textures', async () => {
+    const mgr = new RWXMaterialManager('/textures')
+    const rwxMat = new RWXMaterial()
+    rwxMat.collision = false
+    rwxMat.ratio = 2
+    mgr.addRWXMaterial(rwxMat)
+    const orig = mgr.getThreeMaterialPack(rwxMat.getMatSignature())!
+      .threeMat as MeshPhongMaterial
+
+    const tex = new Texture()
+    const cloned = cloneMaterialWithTexture(orig, tex)
+    expect(cloned).not.toBe(orig)
+    expect(cloned.map).toBe(tex)
+    expect(cloned.color.getHex()).toBe(0xffffff)
+    expect(cloned.userData.collision).toBe(false)
+    expect(cloned.userData.ratio).toBe(2)
+    expect(cloned.userData.rwx.material).toBe(orig.userData.rwx.material)
+
+    expect(mgr.registerAnimatedTexture(tex, 64, 64)).toBe(false)
+    expect(mgr.registerAnimatedTexture(tex, 64, 192)).toBe(true)
+    expect(tex.repeat.y).toBeCloseTo(1 / 3)
+    expect(tex.offset.y).toBeCloseTo(2 / 3)
+
+    mgr.texturesNextFrame()
+    expect(tex.offset.y).toBeCloseTo(1 / 3)
+
+    mgr.unregisterAnimatedTexture(tex)
+    mgr.texturesNextFrame()
+    expect(tex.offset.y).toBeCloseTo(1 / 3)
+
+    const loaded = await mgr.loadTexture('null')
+    expect(loaded).toEqual({map: null, alphaMap: null})
   })
 })

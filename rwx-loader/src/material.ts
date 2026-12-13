@@ -62,6 +62,28 @@ function getBitmapLoader(): ImageBitmapLoader {
   return bitmapLoader
 }
 
+function initAnimatedTexture(
+  texture: Texture,
+  width: number,
+  height: number,
+  animatedTextures: Set<Texture> | null
+): boolean {
+  if (animatedTextures === null || height <= width || height % width !== 0) {
+    return false
+  }
+  const yHeight = width / height
+  const animation: TextureAnimation = {
+    yTiles: height / width,
+    yHeight,
+    step: 0
+  }
+  texture.userData.animation = animation
+  texture.offset.y = 1 - yHeight
+  texture.repeat.set(1, yHeight)
+  animatedTextures.add(texture)
+  return true
+}
+
 function buildTexture(
   bitmap: ImageBitmap | null,
   wrapping: Wrapping,
@@ -85,22 +107,7 @@ function buildTexture(
     texture.magFilter = NearestFilter
   }
 
-  if (
-    animatedTextures !== null &&
-    bitmap.height !== bitmap.width &&
-    bitmap.height % bitmap.width === 0
-  ) {
-    const yHeight = bitmap.width / bitmap.height
-    const animation: TextureAnimation = {
-      yTiles: bitmap.height / bitmap.width,
-      yHeight,
-      step: 0
-    }
-    texture.userData.animation = animation
-    texture.offset.y = 1 - yHeight
-    texture.repeat.set(1, yHeight)
-    animatedTextures.add(texture)
-  }
+  initAnimatedTexture(texture, bitmap.width, bitmap.height, animatedTextures)
 
   texture.needsUpdate = true
   return texture
@@ -511,6 +518,21 @@ export function makeThreeMaterial(
   return {threeMat, loadingPromises}
 }
 
+export function cloneMaterialWithTexture<
+  T extends MeshPhongMaterial | MeshBasicMaterial
+>(prev: T, map: Texture): T {
+  const mat = prev.clone() as T
+  mat.userData = {
+    collision: prev.userData.collision,
+    ratio: prev.userData.ratio,
+    rwx: {material: prev.userData.rwx?.material}
+  }
+  mat.color.setRGB(1, 1, 1)
+  mat.map = map
+  mat.needsUpdate = true
+  return mat
+}
+
 export class RWXMaterial {
   color: [number, number, number] = [0, 0, 0]
   surface: [number, number, number] = [
@@ -668,6 +690,43 @@ export class RWXMaterialManager {
     }
     this.textureMap.clear()
     this.animatedTextures.clear()
+  }
+
+  async loadTexture(
+    textureName: string,
+    maskName: string | null = null,
+    folder: string = this.folder
+  ): Promise<{map: Texture | null; alphaMap: Texture | null}> {
+    const target: TextureTarget = {
+      map: null,
+      alphaMap: null,
+      userData: {rwx: {}}
+    }
+    const loadingPromises: Promise<Texture | null>[] = []
+    applyTextureToMat(target, folder, textureName, {
+      textureExtension: this.textureExtension,
+      maskName,
+      maskExtension: this.maskExtension,
+      fflate: this.fflate,
+      loadingPromises,
+      alphaTest: 0,
+      allowURLs: false,
+      textureMap: this.textureMap
+    })
+    await Promise.all(loadingPromises)
+    return {map: target.map ?? null, alphaMap: target.alphaMap ?? null}
+  }
+
+  registerAnimatedTexture(
+    texture: Texture,
+    width: number,
+    height: number
+  ): boolean {
+    return initAnimatedTexture(texture, width, height, this.animatedTextures)
+  }
+
+  unregisterAnimatedTexture(texture: Texture): void {
+    this.animatedTextures.delete(texture)
   }
 
   texturesNextFrame(): void {

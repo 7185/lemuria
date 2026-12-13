@@ -9,6 +9,7 @@ import type {
 import {HttpClient} from '@angular/common/http'
 import {inject, Service} from '@angular/core'
 import {
+  cloneMaterialWithTexture,
   pictureTag as PICTURE_TAG,
   signTag as SIGN_TAG
 } from '@lemuria/rwx-loader'
@@ -27,7 +28,6 @@ import {
 import {
   AdditiveBlending,
   AudioLoader,
-  Color,
   Group,
   ImageBitmapLoader,
   LineSegments,
@@ -223,7 +223,12 @@ export class PropActionService {
   }
 
   private disposePropMaterial(mat: Material) {
-    this.propSvc.animatedPictures.delete(mat as MeshPhongMaterial)
+    if (!mat.userData.owned) {
+      return
+    }
+    if ('map' in mat && mat.map instanceof Texture) {
+      this.propSvc.rwxMaterialManager.unregisterAnimatedTexture(mat.map)
+    }
     disposeMaterial(mat, true)
   }
 
@@ -679,17 +684,8 @@ export class PropActionService {
   }
 
   private cloneRwxMaterial(prev: MeshPhongMaterial, map: Texture) {
-    const mat = prev.clone()
-    // Rebuild userData like the loader
-    mat.userData = {
-      owned: true,
-      collision: prev.userData.collision,
-      ratio: prev.userData.ratio,
-      rwx: {material: prev.userData.rwx.material}
-    }
-    mat.color = new Color(1, 1, 1)
-    mat.map = map
-    mat.needsUpdate = true
+    const mat = cloneMaterialWithTexture(prev, map)
+    mat.userData.owned = true
     return mat
   }
 
@@ -744,24 +740,15 @@ export class PropActionService {
     picture.colorSpace = SRGBColorSpace
     picture.wrapS = picture.wrapT = RepeatWrapping
     picture.needsUpdate = true
-    const {width, height} = bitmap
-    const isAnimated = height > width && height % width === 0
+    this.propSvc.rwxMaterialManager.registerAnimatedTexture(
+      picture,
+      bitmap.width,
+      bitmap.height
+    )
 
-    this.replaceTaggedMaterials(prop, PICTURE_TAG, (prev) => {
-      const mat = this.cloneRwxMaterial(prev, picture)
-      if (isAnimated) {
-        const yHeight = width / height
-        mat.userData.rwx.animation = {
-          yTiles: height / width,
-          yHeight,
-          step: 0
-        }
-        picture.offset.y = 1 - yHeight
-        picture.repeat.set(1, yHeight)
-        this.propSvc.animatedPictures.add(mat)
-      }
-      return mat
-    })
+    this.replaceTaggedMaterials(prop, PICTURE_TAG, (prev) =>
+      this.cloneRwxMaterial(prev, picture)
+    )
   }
 
   private makeSign(

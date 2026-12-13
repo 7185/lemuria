@@ -29,6 +29,7 @@ export {flattenGroup} from './flatten.ts'
 export {default, RWXLoader} from './loader.ts'
 export {
   applyTextureToMat,
+  cloneMaterialWithTexture,
   makeThreeMaterial,
   RWXMaterial,
   RWXMaterialManager,

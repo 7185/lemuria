@@ -1,4 +1,4 @@
-import type {Material, MeshPhongMaterial, Object3D} from 'three'
+import type {Material, Object3D} from 'three'
 import {HttpClient} from '@angular/common/http'
 import {computed, effect, inject, Service, signal} from '@angular/core'
 import RWXLoader, {flattenGroup, RWXMaterialManager} from '@lemuria/rwx-loader'
@@ -66,7 +66,6 @@ export class PropService {
   private readonly settings = inject(SettingsService)
   propControl = new Subject<PropCtl>()
   path = signal('')
-  animatedPictures = new Set<MeshPhongMaterial>()
   rwxMaterialManager: RWXMaterialManager
   audioPath = computed(() => `${this.path()}/sounds`)
   resPath = computed(() => `${this.path()}/textures`)
@@ -166,19 +165,11 @@ export class PropService {
     this.disposableModels.clear()
     this.objects.clear()
     this.avatars.clear()
-    this.animatedPictures.clear()
     this.rwxMaterialManager.clear()
   }
 
   texturesNextFrame() {
     this.rwxMaterialManager.texturesNextFrame()
-    for (const m of this.animatedPictures) {
-      const anim = m.userData.rwx.animation
-      if (anim != null && m.map != null) {
-        anim.step = (anim.step + 1) % anim.yTiles
-        m.map.offset.y = 1 - anim.yHeight * (anim.step + 1)
-      }
-    }
   }
 
   private createUnknownProp() {

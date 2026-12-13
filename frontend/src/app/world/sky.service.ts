@@ -1,6 +1,4 @@
-import type {Texture} from 'three'
 import {effect, inject, Service, signal} from '@angular/core'
-import {applyTextureToMat} from '@lemuria/rwx-loader'
 import {
   Box3,
   BufferAttribute,
@@ -281,7 +279,7 @@ export class SkyService {
 
   private updateClouds(layers: CloudLayer[], path: string) {
     const mgr = this.propSvc.rwxMaterialManager
-    const resFolder = path ? `${path}/textures` : mgr.folder
+    const resFolder = path ? `${path}/textures` : undefined
 
     this.cloudMeshes.forEach((mesh, i) => {
       const layer = layers[i]
@@ -302,7 +300,7 @@ export class SkyService {
       mesh.userData.speedZ = Number.isFinite(layer.speed_z) ? layer.speed_z : 0
       mat.opacity = Math.max(0, Math.min(255, layer.opacity)) / 255
 
-      const texKey = `${resFolder}|${layer.texture}|${layer.mask}`
+      const texKey = `${resFolder ?? ''}|${layer.texture}|${layer.mask}`
       if (mesh.userData.texKey === texKey) {
         mat.map?.repeat.set(tile, tile)
         mat.alphaMap?.repeat.set(tile, tile)
@@ -315,34 +313,20 @@ export class SkyService {
       mat.map = mat.alphaMap = null
       mat.needsUpdate = true
 
-      const tmp: {
-        map: Texture | null
-        alphaMap: Texture | null
-        userData: {rwx: Record<string, unknown>}
-      } = {map: null, alphaMap: null, userData: {rwx: {}}}
-      const promises: Promise<Texture | null>[] = []
-      applyTextureToMat(tmp, resFolder, layer.texture, {
-        textureExtension: mgr.textureExtension,
-        maskName: layer.mask || null,
-        maskExtension: mgr.maskExtension,
-        fflate: mgr.fflate,
-        loadingPromises: promises,
-        alphaTest: 0,
-        allowURLs: false,
-        textureMap: mgr.textureMap
-      })
-      Promise.all(promises).then(() => {
-        if (mesh.userData.texKey !== texKey) return
-        const t = mesh.userData.tile as number
-        for (const k of ['map', 'alphaMap'] as const) {
-          if (tmp[k]) {
-            mat[k] = tmp[k].clone()
-            mat[k].repeat.set(t, t)
-            mat[k].needsUpdate = true
+      mgr
+        .loadTexture(layer.texture, layer.mask || null, resFolder)
+        .then((tex) => {
+          if (mesh.userData.texKey !== texKey) return
+          const t = mesh.userData.tile as number
+          for (const k of ['map', 'alphaMap'] as const) {
+            if (tex[k]) {
+              mat[k] = tex[k].clone()
+              mat[k].repeat.set(t, t)
+              mat[k].needsUpdate = true
+            }
           }
-        }
-        mat.needsUpdate = true
-      })
+          mat.needsUpdate = true
+        })
     })
   }
 }
