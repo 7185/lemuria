@@ -1,10 +1,9 @@
 #!/usr/bin/env python
 """World module"""
 
-from collections import Counter
 from quart import json
 from db import db, db_required
-from user.model import authorized_users
+from user.model import get_world_user_counts
 
 DEFAULT_CLOUD = {
     "texture": "", "mask": "", "tile": 1,
@@ -166,7 +165,7 @@ class World:
     @db_required
     async def get_list(cls):
         worlds = await db.fetchall('SELECT id, name FROM world')
-        counts = Counter(u.world for u in authorized_users.values() if u.connected)
+        counts = get_world_user_counts()
         return [
             {
                 'id': world['id'],

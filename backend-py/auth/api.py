@@ -1,9 +1,7 @@
 #!/usr/bin/env python
 """Auth API routes"""
 
-import asyncio
 import time
-import uuid
 from quart import current_app, request, jsonify, Blueprint
 from quart_jwt_extended import (
     create_access_token,
@@ -16,25 +14,22 @@ from quart_jwt_extended import (
     jwt_required,
     unset_jwt_cookies
 )
-from user.model import User, authorized_users, purge_expired_sessions
+from user.model import create_user, get_user, remove_user
+from utils.ws import disconnect_user
 
 api_auth = Blueprint('api_auth', __name__, url_prefix='/api/v1/auth')
 
 @api_auth.post('/')
 async def auth_login():
     """User login"""
-    purge_expired_sessions(current_app.config['JWT_REFRESH_TOKEN_EXPIRES'])
     data = await request.get_json(silent=True) or {}
     raw_login = data.get('login') if isinstance(data, dict) else ''
     login = raw_login.strip()[:32] if isinstance(raw_login, str) else ''
-    user_id = str(uuid.uuid4())[:8]
-    user = User(user_id, login or f'Anonymous{user_id}')
-    user.queue = asyncio.Queue()
-    authorized_users[user_id] = user
-    access_token = create_access_token(identity=user_id)
-    refresh_token = create_refresh_token(identity=user_id)
+    user = create_user(login, current_app.config['JWT_REFRESH_TOKEN_EXPIRES'])
+    access_token = create_access_token(identity=user.auth_id)
+    refresh_token = create_refresh_token(identity=user.auth_id)
 
-    resp = jsonify({'id': user_id, 'name': user.name})
+    resp = jsonify({'id': user.auth_id, 'name': user.name})
     set_access_cookies(resp, access_token)
     set_refresh_cookies(resp, refresh_token)
     return resp, 200
@@ -46,8 +41,8 @@ async def auth_logout():
     if token:
         try:
             decoded = decode_token(token)
-            if decoded.get('type') == 'access' and (curr_user := User.get(decoded.get('identity'))):
-                await curr_user.disconnect()
+            if decoded.get('type') == 'access' and (curr_user := remove_user(decoded.get('identity'))):
+                await disconnect_user(curr_user)
         except Exception:
             pass
     resp = jsonify({})
@@ -58,7 +53,7 @@ async def auth_logout():
 @jwt_required
 async def auth_session():
     """User session"""
-    if curr_user := User.get(get_jwt_identity()):
+    if curr_user := get_user(get_jwt_identity()):
         curr_user.last_seen = time.time()
         return {'id': curr_user.auth_id, 'name': curr_user.name}, 200
     return {}, 401
@@ -67,7 +62,7 @@ async def auth_session():
 @jwt_refresh_token_required
 async def auth_renew():
     """User token renewal"""
-    if curr_user := User.get(get_jwt_identity()):
+    if curr_user := get_user(get_jwt_identity()):
         curr_user.last_seen = time.time()
         access_token = create_access_token(identity=curr_user.auth_id)
         resp = jsonify({'id': curr_user.auth_id, 'name': curr_user.name})

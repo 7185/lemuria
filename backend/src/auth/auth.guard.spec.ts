@@ -34,7 +34,7 @@ describe(AuthGuard.name, () => {
         (type === 'access' && token === 'valid_access') ||
         (type === 'refresh' && token === 'valid_refresh')
           ? validUser
-          : new User()
+          : null
     )
   } as unknown as AuthService
 

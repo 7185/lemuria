@@ -31,18 +31,18 @@ describe(AuthService.name, () => {
     const refreshToken = authService.signRefreshToken(alice.id)
     const untypedToken = jwtService.sign({id: alice.id})
 
-    expect(authService.getUserFromToken(accessToken, 'access').id).toBe(
+    expect(authService.getUserFromToken(accessToken, 'access')?.id).toBe(
       alice.id
     )
-    expect(authService.getUserFromToken(refreshToken, 'access').id).toBeNull()
-    expect(authService.getUserFromToken(untypedToken, 'access').id).toBeNull()
-    expect(authService.getUserFromToken(null, 'access').id).toBeNull()
+    expect(authService.getUserFromToken(refreshToken, 'access')).toBeNull()
+    expect(authService.getUserFromToken(untypedToken, 'access')).toBeNull()
+    expect(authService.getUserFromToken(null, 'access')).toBeNull()
 
-    expect(authService.getUserFromToken(refreshToken, 'refresh').id).toBe(
+    expect(authService.getUserFromToken(refreshToken, 'refresh')?.id).toBe(
       alice.id
     )
-    expect(authService.getUserFromToken(accessToken, 'refresh').id).toBeNull()
-    expect(authService.getUserFromToken(untypedToken, 'refresh').id).toBeNull()
+    expect(authService.getUserFromToken(accessToken, 'refresh')).toBeNull()
+    expect(authService.getUserFromToken(untypedToken, 'refresh')).toBeNull()
   })
 
   it('should extract exact cookie names without matching suffixes', () => {

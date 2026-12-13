@@ -58,14 +58,14 @@ export class WorldService {
     return await this.db.db.select({id: world.id, name: world.name}).from(world)
   }
 
-  async getWorld(id: number) {
+  async getWorld(id: number): Promise<World | null> {
     const [found] = await this.db.db
       .select()
       .from(world)
       .where(eq(world.id, id))
       .limit(1)
     if (found == null) {
-      return new World()
+      return null
     }
     const attr = JSON.parse(found.data ?? '{}')
     return new World({

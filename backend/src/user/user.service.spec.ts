@@ -1,6 +1,4 @@
 import {Test, TestingModule} from '@nestjs/testing'
-import {Subscription} from 'rxjs'
-import {WebSocket} from 'ws'
 import {config} from '../app.config.js'
 import {UserService} from './user.service.js'
 
@@ -19,83 +17,50 @@ describe(UserService.name, () => {
     expect(service).toBeDefined()
   })
 
-  it('should clean up timers, close sockets and notify peers on logout', () => {
+  it('should emit loggedOut and remove user on logout', () => {
     const aliceInfo = service.login('alice')
-    const bobInfo = service.login('bob')
-    const alice = service.getUser(aliceInfo.id ?? '')
-    const bob = service.getUser(bobInfo.id ?? '')
+    const alice = service.getUser(aliceInfo.id)
+    expect(alice).not.toBeNull()
 
-    const aliceSocket = {
-      readyState: WebSocket.OPEN,
-      send: vi.fn(),
-      close: vi.fn()
-    } as unknown as WebSocket
-    const bobSocket = {
-      readyState: WebSocket.OPEN,
-      send: vi.fn(),
-      close: vi.fn()
-    } as unknown as WebSocket
+    const onLoggedOut = vi.fn()
+    service.loggedOut.subscribe(onLoggedOut)
 
-    alice.websocket = aliceSocket
-    alice.connected = true
-    const posSub = new Subscription()
-    const hbSub = new Subscription()
-    alice.positionTimer = posSub
-    alice.heartbeat = hbSub
+    service.logout(aliceInfo.id)
 
-    bob.websocket = bobSocket
-    bob.connected = true
-
-    service.logout(alice.id)
-
-    expect(posSub.closed).toBe(true)
-    expect(hbSub.closed).toBe(true)
-    expect(alice.websocket).toBeNull()
-    expect(aliceSocket.close).toHaveBeenCalled()
-    expect(service.authorizedUsers.has(alice.id ?? '')).toBe(false)
-    expect(bobSocket.send).toHaveBeenCalledWith(
-      JSON.stringify({type: 'part', data: alice.id}),
-      expect.any(Function)
-    )
-    expect(bobSocket.send).toHaveBeenCalledWith(
-      JSON.stringify({type: 'list', data: [bob.toDict()]}),
-      expect.any(Function)
-    )
+    expect(service.getUser(aliceInfo.id)).toBeNull()
+    expect(onLoggedOut).toHaveBeenCalledWith(alice)
   })
 
-  it('should only send to OPEN sockets during broadcast', () => {
+  it('should update user world, emit worldChanged and count connected users per world', () => {
     const aliceInfo = service.login('alice')
     const bobInfo = service.login('bob')
-    const alice = service.getUser(aliceInfo.id ?? '')
-    const bob = service.getUser(bobInfo.id ?? '')
-    const openSocket = {
-      readyState: WebSocket.OPEN,
-      send: vi.fn()
-    } as unknown as WebSocket
-    const closedSocket = {
-      readyState: WebSocket.CLOSED,
-      send: vi.fn()
-    } as unknown as WebSocket
+    const alice = service.getUser(aliceInfo.id)
+    const bob = service.getUser(bobInfo.id)
+    if (!alice || !bob) {
+      throw new Error('Expected logged-in users')
+    }
 
-    alice.websocket = openSocket
+    const onWorldChanged = vi.fn()
+    service.worldChanged.subscribe(onWorldChanged)
+
     alice.connected = true
-    bob.websocket = closedSocket
-    bob.connected = true
+    bob.connected = false
+    service.setWorld(alice, 2)
+    service.setWorld(bob, 2)
 
-    service.broadcast({type: 'msg', user: alice.id, data: 'hi'})
-
-    expect(openSocket.send).toHaveBeenCalledWith(
-      JSON.stringify({type: 'msg', user: alice.id, data: 'hi'}),
-      expect.any(Function)
-    )
-    expect(closedSocket.send).not.toHaveBeenCalled()
+    expect(alice.world).toBe(2)
+    expect(onWorldChanged).toHaveBeenCalledTimes(2)
+    expect(service.getWorldUserCounts()).toStrictEqual(new Map([[2, 1]]))
   })
 
   it('should purge expired disconnected sessions on login', () => {
     const staleInfo = service.login('stale')
     const activeInfo = service.login('active')
-    const staleUser = service.getUser(staleInfo.id ?? '')
-    const activeUser = service.getUser(activeInfo.id ?? '')
+    const staleUser = service.getUser(staleInfo.id)
+    const activeUser = service.getUser(activeInfo.id)
+    if (!staleUser || !activeUser) {
+      throw new Error('Expected logged-in users')
+    }
 
     staleUser.lastSeen = Date.now() - (config.cookie.refreshExpires + 10) * 1000
     activeUser.lastSeen =
@@ -104,7 +69,7 @@ describe(UserService.name, () => {
 
     service.login('newcomer')
 
-    expect(service.authorizedUsers.has(staleUser.id ?? '')).toBe(false)
-    expect(service.authorizedUsers.has(activeUser.id ?? '')).toBe(true)
+    expect(service.getUser(staleUser.id)).toBeNull()
+    expect(service.getUser(activeUser.id)).toBe(activeUser)
   })
 })

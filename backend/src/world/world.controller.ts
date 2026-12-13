@@ -21,12 +21,7 @@ export class WorldController {
 
   @Get('/')
   async worldList() {
-    const userCounts = new Map<number, number>()
-    for (const user of this.userService.authorizedUsers.values()) {
-      if (user.connected) {
-        userCounts.set(user.world, (userCounts.get(user.world) ?? 0) + 1)
-      }
-    }
+    const userCounts = this.userService.getWorldUserCounts()
     return (await this.worldService.getList()).map((world) => ({
       id: world.id,
       name: world.name,
@@ -38,11 +33,10 @@ export class WorldController {
   async worldGet(@CurrentUser() user: User, @Param('id') id: string) {
     const worldId = this.parseWorldId(id)
     const world = await this.worldService.getWorld(worldId)
-    if (world.id == null) {
+    if (!world) {
       throw new NotFoundException('World not found')
     }
-    user.world = worldId
-    this.userService.broadcastUserlist()
+    this.userService.setWorld(user, worldId)
     return Object.fromEntries(
       Object.entries(world).filter((a) => a[1] !== undefined)
     )

@@ -33,7 +33,7 @@ export class AuthGuard implements CanActivate {
       type === 'refresh' ? config.cookie.refreshName : config.cookie.accessName
     const token = extractCookie(req.headers?.cookie, cookieName)
     const user = this.authService.getUserFromToken(token, type)
-    if (!user.id) {
+    if (!user) {
       throw new UnauthorizedException()
     }
     req.user = user

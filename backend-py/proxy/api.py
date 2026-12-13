@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 import httpx
 from quart import Blueprint, Response, current_app, request
 from quart_jwt_extended import get_jwt_identity, jwt_required
-from user.model import User
+from user.model import get_user
 
 api_proxy = Blueprint('api_proxy', __name__, url_prefix='/api/v1/proxy')
 
@@ -26,7 +26,7 @@ DATE_RE = re.compile(r'^\d{4,14}$')
 @jwt_required
 async def before_request():
     """Require authenticated user"""
-    user = User.get(get_jwt_identity())
+    user = get_user(get_jwt_identity())
     if user is None:
         return {}, 401
     user.last_seen = time.time()

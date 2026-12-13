@@ -4,7 +4,8 @@
 import time
 from quart import request, Blueprint, current_app, g
 from quart_jwt_extended import get_jwt_identity, jwt_required
-from user.model import User
+from user.model import get_user
+from utils.ws import broadcast_userlist
 from world.model import World
 
 api_world = Blueprint('api_world', __name__, url_prefix='/api/v1/world')
@@ -20,7 +21,7 @@ def _parse_int(value, default=None):
 @jwt_required
 async def before_request():
     """Before request"""
-    user = User.get(get_jwt_identity())
+    user = get_user(get_jwt_identity())
     if user is None:
         return {}, 401
     user.last_seen = time.time()
@@ -37,7 +38,8 @@ async def world_get(world_id):
     world = await World(world_id).to_dict()
     if world['name'] is None:
         return {'error': 'World not found'}, 404
-    await g.user.set_world(world_id)
+    g.user.world = world_id
+    await broadcast_userlist()
     return world, 200
 
 @api_world.get('/<int:world_id>/props')

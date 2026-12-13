@@ -2,7 +2,6 @@
 """App module"""
 
 import asyncio
-import contextlib
 import os
 import time
 import tomllib
@@ -14,9 +13,15 @@ from auth.api import api_auth
 from db import db
 from health.api import api_health
 from proxy.api import api_proxy
-from user.model import User, authorized_users, broadcast, broadcast_userlist
+from user.model import get_user
 from world.api import api_world
-from utils.ws import sending, receiving
+from utils.ws import (
+    connect_user,
+    disconnect_user,
+    receiving,
+    sending,
+    stop_all_timers
+)
 from utils.orjson import OrJSONProvider
 from utils.utils import get_secret_key
 
@@ -68,22 +73,15 @@ async def wsocket():
         await websocket.close(code=1008, reason='Invalid JWT type')
         return
 
-    user = User.get(data['identity'])
+    user = get_user(data['identity'])
     if user is None:
         await websocket.close(code=1008, reason='Unknown user')
         return
     user.last_seen = time.time()
     current_ws = websocket._get_current_object()
-    previous_ws = user.websocket
-    was_connected = user.connected
-    user.websocket = current_ws
-    user.connected = True
-    if previous_ws is not None and previous_ws is not current_ws:
-        with contextlib.suppress(Exception):
-            await previous_ws.close(code=4000, reason='Session opened in another tab')
-    user.start_timer()
-    producer = asyncio.create_task(sending(user, current_ws, was_connected))
-    consumer = asyncio.create_task(receiving(user, current_ws))
+    conn, was_connected = await connect_user(user, current_ws)
+    producer = asyncio.create_task(sending(conn, current_ws, was_connected))
+    consumer = asyncio.create_task(receiving(conn, current_ws))
     try:
         done, _ = await asyncio.wait(
             {producer, consumer},
@@ -97,14 +95,7 @@ async def wsocket():
             if not task.done():
                 task.cancel()
         await asyncio.gather(producer, consumer, return_exceptions=True)
-        if user.websocket is current_ws:
-            user.websocket = None
-            user.last_seen = time.time()
-            if user.connected:
-                user.connected = False
-                await user.stop_timer()
-                await broadcast({'type': 'part', 'data': user.auth_id})
-                await broadcast_userlist()
+        await disconnect_user(user, current_ws)
 
 @app.errorhandler(404)
 async def redirect(_):
@@ -120,8 +111,7 @@ app.register_blueprint(api_proxy)
 
 @app.after_serving
 async def shutdown():
-    for user in list(authorized_users.values()):
-        await user.stop_timer()
+    await stop_all_timers()
     await db.close()
 
 if __name__ == "__main__":

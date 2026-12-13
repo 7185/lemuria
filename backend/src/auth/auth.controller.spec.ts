@@ -59,14 +59,14 @@ describe(AuthController.name, () => {
       const accessToken = cookies[config.cookie.accessName]
       const refreshToken = cookies[config.cookie.refreshName]
 
-      expect(authService.getUserFromToken(accessToken, 'access').id).toBe(
+      expect(authService.getUserFromToken(accessToken, 'access')?.id).toBe(
         user.id
       )
-      expect(authService.getUserFromToken(refreshToken, 'access').id).toBeNull()
-      expect(authService.getUserFromToken(refreshToken, 'refresh').id).toBe(
+      expect(authService.getUserFromToken(refreshToken, 'access')).toBeNull()
+      expect(authService.getUserFromToken(refreshToken, 'refresh')?.id).toBe(
         user.id
       )
-      expect(authService.getUserFromToken(accessToken, 'refresh').id).toBeNull()
+      expect(authService.getUserFromToken(accessToken, 'refresh')).toBeNull()
     })
 
     it('should handle missing body and cap overly long logins', () => {
@@ -119,9 +119,7 @@ describe(AuthController.name, () => {
         config.cookie.refreshName,
         expect.objectContaining({path: config.cookie.refreshPath})
       )
-      expect(
-        authService.getUserFromToken(refreshToken, 'refresh').id
-      ).toBeNull()
+      expect(authService.getUserFromToken(refreshToken, 'refresh')).toBeNull()
     })
   })
 

@@ -68,7 +68,10 @@ export class AuthController {
       config.cookie.refreshName,
       this.cookieOptions(config.cookie.refreshPath)
     )
-    return this.userService.logout(user.id)
+    if (user) {
+      this.userService.logout(user.id)
+    }
+    return {}
   }
 
   @Post('/renew')

@@ -23,7 +23,7 @@ describe(WorldController.name, () => {
                 name: 'Lemuria',
                 welcome: 'Bienvenue sur Lemuria'
               })
-            : new World()
+            : null
         )
       ),
       getProps: vi
@@ -32,18 +32,8 @@ describe(WorldController.name, () => {
       getTerrainPage: vi.fn().mockResolvedValue({})
     }
     const mockUser = {
-      authorizedUsers: new Map([
-        [
-          'dummy',
-          new User({
-            id: 'dummy',
-            name: 'alice',
-            world: 1,
-            connected: true
-          })
-        ]
-      ]),
-      broadcastUserlist: () => Promise.resolve()
+      getWorldUserCounts: vi.fn(() => new Map([[1, 1]])),
+      setWorld: vi.fn()
     }
     const module: TestingModule = await Test.createTestingModule({
       imports: [UserModule, AuthModule],

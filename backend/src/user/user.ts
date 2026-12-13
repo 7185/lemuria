@@ -1,23 +1,17 @@
-import type {Subscription} from 'rxjs'
-import type {WebSocket} from 'ws'
-
 export class User {
-  id: string | null
+  id: string
   name: string
   avatar: number
-  websocket: WebSocket | null
   connected: boolean
   position: [number, number, number]
   orientation: [number, number, number]
   world: number
   state: string
   gesture: string | null
-  positionTimer?: Subscription
-  heartbeat?: Subscription
   lastSeen: number
 
-  constructor(params: User | object = {}) {
-    this.id = null
+  constructor(params: Partial<User> & {id: string}) {
+    this.id = params.id
     this.name = 'Anonymous'
     this.position = [0, 0, 0]
     this.orientation = [0, 0, 0]
@@ -25,17 +19,9 @@ export class User {
     this.state = 'idle'
     this.gesture = null
     this.world = 0
-    this.websocket = null
     this.connected = false
     this.lastSeen = Date.now()
     Object.assign(this, params)
-  }
-
-  clearTimers() {
-    this.positionTimer?.unsubscribe()
-    this.heartbeat?.unsubscribe()
-    this.positionTimer = undefined
-    this.heartbeat = undefined
   }
 
   toDict() {
