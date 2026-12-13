@@ -123,9 +123,7 @@ export interface ParseContext {
   taggedMaterials: Record<string, number[]>
   quadRatioHint: number | null
   triangleRatioHint: number | null
-  forceEarcut: boolean
-  verboseWarning: boolean
-  objectName: string
+  useLawsonEdgeFlipping: boolean
   correctInvalidNormals: boolean
 }
 

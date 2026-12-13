@@ -298,9 +298,7 @@ export function addPolygon(ctx: ParseContext, indices: number[]): void {
   const newFaces = triangulateFaces(
     ctx.currentBufferVertices,
     indices,
-    ctx.objectName,
-    ctx.forceEarcut,
-    ctx.verboseWarning
+    ctx.useLawsonEdgeFlipping
   )
 
   for (let lf = 0; lf < newFaces.length; lf += 3) {

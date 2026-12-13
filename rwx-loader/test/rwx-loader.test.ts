@@ -246,7 +246,7 @@ describe('RWXLoader', () => {
     expect(clump.children.length).toBeGreaterThanOrEqual(2)
   })
 
-  it('triangulates polygons with poly2tri and Earcut fallback', () => {
+  it('triangulates polygons with Earcut and Lawson edge-flipping', () => {
     const rwx = `
       ClumpBegin
         Vertex 0 0 0
@@ -258,11 +258,11 @@ describe('RWXLoader', () => {
       ClumpEnd
     `
     const delaunay = parseSync(
-      new RWXLoader().setEnableTextures(false).setForceEarcut(false),
+      new RWXLoader().setEnableTextures(false).setUseLawsonEdgeFlipping(true),
       rwx
     ) as Group
     const earcut = parseSync(
-      new RWXLoader().setEnableTextures(false).setForceEarcut(true),
+      new RWXLoader().setEnableTextures(false).setUseLawsonEdgeFlipping(false),
       rwx
     ) as Group
 
@@ -555,5 +555,85 @@ describe('RWXLoader', () => {
     expect(keys.some((k) => k.includes('/textures/spec_map.jpg'))).toBe(true)
     expect(errorSpy).toHaveBeenCalled()
     errorSpy.mockRestore()
+  })
+
+  it('triangulates bent L-shaped polygons along the corner crease via Lawson flipping', () => {
+    // 90-degree bent stair riser: Lawson flipping must choose
+    // the 2-5 corner crease diagonal instead of Earcut's 1-3 diagonal across the corner
+    const rwx = `
+      ClumpBegin
+        Vertex -.100 .00  .100
+        Vertex  .100 .00  .100
+        Vertex  .100 .00 -.100
+        Vertex -.100 .05  .095
+        Vertex  .095 .05  .095
+        Vertex  .095 .05 -.100
+        Polygon 6 1 2 3 6 5 4
+      ClumpEnd
+    `
+    const mesh = parseSync(
+      new RWXLoader()
+        .setEnableTextures(false)
+        .setUseLawsonEdgeFlipping(true)
+        .setFlatten(true),
+      rwx
+    ) as Mesh
+    const idx = Array.from(mesh.geometry.getIndex()!.array)
+    expect(idx).toHaveLength(12) // 4 triangles
+    const edges = new Set<string>()
+    for (let i = 0; i < idx.length; i += 3) {
+      for (let e = 0; e < 3; e++) {
+        const u = idx[i + e]
+        const v = idx[i + ((e + 1) % 3)]
+        edges.add(u < v ? `${u}-${v}` : `${v}-${u}`)
+      }
+    }
+    // Vertices 2 and 5 (0-based: 1 and 4) form the corner crease
+    expect(edges.has('1-4')).toBe(true)
+    // Vertices 1 and 3 (0-based: 0 and 2) must NOT be bridged across the corner
+    expect(edges.has('0-2')).toBe(false)
+  })
+
+  it('preserves constrained hole bridges and handles cocircular vertices cleanly', () => {
+    // Polygon with an inner hole connected by a zero-width bridge
+    // plus a cocircular regular hexagon
+    const rwx = `
+      ClumpBegin
+        Vertex 0 0 0
+        Vertex 4 0 0
+        Vertex 4 4 0
+        Vertex 0 4 0
+        Vertex 1 1 0
+        Vertex 1 3 0
+        Vertex 3 3 0
+        Vertex 3 1 0
+        Polygon 10 1 2 3 4 5 6 7 8 5 4
+        Vertex 1 0 1
+        Vertex 0.5 0.8660254 1
+        Vertex -0.5 0.8660254 1
+        Vertex -1 0 1
+        Vertex -0.5 -0.8660254 1
+        Vertex 0.5 -0.8660254 1
+        Polygon 6 9 10 11 12 13 14
+      ClumpEnd
+    `
+    const lawsonMesh = parseSync(
+      new RWXLoader()
+        .setEnableTextures(false)
+        .setUseLawsonEdgeFlipping(true)
+        .setFlatten(true),
+      rwx
+    ) as Mesh
+    const earcutMesh = parseSync(
+      new RWXLoader()
+        .setEnableTextures(false)
+        .setUseLawsonEdgeFlipping(false)
+        .setFlatten(true),
+      rwx
+    ) as Mesh
+
+    // 10-vertex bridged hole = 8 tris, 6-vertex hexagon = 4 tris -> 12 tris = 36 indices
+    expect(lawsonMesh.geometry.getIndex()!.count).toBe(36)
+    expect(earcutMesh.geometry.getIndex()!.count).toBe(36)
   })
 })

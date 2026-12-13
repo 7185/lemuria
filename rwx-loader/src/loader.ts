@@ -97,8 +97,7 @@ export class RWXLoader extends Loader<Group | Mesh> {
   useBasicMaterial = false
   rwxMaterialManager: RWXMaterialManager | null = null
   enableTextures = true
-  forceEarcut = false
-  verboseWarning = false
+  useLawsonEdgeFlipping = true
   alphaTest: number = defaultAlphaTest
   forceTextureFiltering = true
   correctInvalidNormals = false
@@ -144,13 +143,8 @@ export class RWXLoader extends Loader<Group | Mesh> {
     return this
   }
 
-  setForceEarcut(forceEarcut: boolean): this {
-    this.forceEarcut = forceEarcut
-    return this
-  }
-
-  setVerboseWarning(verboseWarning: boolean): this {
-    this.verboseWarning = verboseWarning
+  setUseLawsonEdgeFlipping(useLawsonEdgeFlipping: boolean): this {
+    this.useLawsonEdgeFlipping = useLawsonEdgeFlipping
     return this
   }
 
@@ -249,9 +243,7 @@ export class RWXLoader extends Loader<Group | Mesh> {
       taggedMaterials: {},
       quadRatioHint: null,
       triangleRatioHint: null,
-      forceEarcut: this.forceEarcut,
-      verboseWarning: this.verboseWarning,
-      objectName: `${this.path}/${name}`,
+      useLawsonEdgeFlipping: this.useLawsonEdgeFlipping,
       correctInvalidNormals: this.correctInvalidNormals
     }
 
