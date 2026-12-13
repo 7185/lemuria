@@ -84,6 +84,7 @@ interface ActionCommand {
 
 @Service()
 export class PropActionService {
+  propUpdated = new Subject<Group>()
   private audioLoader = new AudioLoader()
   private textureLoader = new ImageBitmapLoader().setOptions({
     imageOrientation: 'flipY'
@@ -415,7 +416,6 @@ export class PropActionService {
     for (const command of commandArray) {
       if (command.targetName == null) {
         callback(prop, command)
-        prop.userData.onUpdate()
       } else {
         getObjectsByUserData(
           prop.parent!.parent!.parent!,
@@ -423,7 +423,7 @@ export class PropActionService {
           command.targetName
         ).forEach((child) => {
           callback(child as Group, command)
-          child.userData.onUpdate()
+          this.propUpdated.next(child as Group)
         })
       }
     }
@@ -569,6 +569,7 @@ export class PropActionService {
             if (!loop) {
               prop.userData.animateSub.unsubscribe()
               this.triggerAction(prop, 'adone')
+              this.propUpdated.next(prop)
             }
           }
         })

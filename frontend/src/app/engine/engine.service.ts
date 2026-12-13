@@ -26,7 +26,7 @@ import {
   computeBoundsTree,
   disposeBoundsTree
 } from 'three-mesh-bvh'
-import type {PropCtl} from '../world/prop.service'
+import type {PropCtl} from './build.service'
 import type {PressedKey} from './inputsystem.service'
 import {environment} from '../../environments/environment'
 import {PropAnimationService} from '../animation/prop-animation.service'
@@ -182,12 +182,16 @@ export class EngineService {
     toObservable(this.buildSvc.buildMode).subscribe((enabled) =>
       this.setBuildMode(enabled)
     )
-    this.buildSvc.propChanged.subscribe(({oldProp, newProp}) => {
+    this.buildSvc.propChanged.subscribe(({oldProp}) => {
       if (oldProp != null) {
         this.handleHiddenProp(oldProp)
       }
-      newProp.userData.onUpdate = () => this.handleShownProp(newProp)
       this.pointerDirty = true
+    })
+    this.propActionSvc.propUpdated.subscribe((prop) => {
+      if (prop.parent?.visible) {
+        this.handleShownProp(prop)
+      }
     })
   }
 
@@ -542,7 +546,7 @@ export class EngineService {
         if (this.buildSvc.buildMode()) {
           const ctl =
             this.keyControlMap.get(this.inputSysSvc.getKey(k.code)) || 'nop'
-          this.propSvc.propControl.next(ctl)
+          this.buildSvc.propControl.next(ctl)
         }
       })
     )
@@ -552,7 +556,7 @@ export class EngineService {
       })
     )
     this.subscriptions.add(
-      this.propSvc.propControl.subscribe((act: PropCtl) => {
+      this.buildSvc.propControl.subscribe((act: PropCtl) => {
         if (!this.buildSvc.buildMode()) {
           return
         }
@@ -739,10 +743,8 @@ export class EngineService {
         // We display a previously hidden chunk
         const chunk = lod.levels[0].object
         chunk.children.forEach((child: Object3D) => {
-          child.userData.onShow(() => {
-            this.handleShownProp(child as Group)
-          })
-          child.userData.onUpdate = () => this.handleShownProp(child as Group)
+          this.propActionSvc.showProp(child as Group)
+          this.handleShownProp(child as Group)
         })
         if (!lod.visible) {
           chunk.userData.bvhInit?.()
@@ -750,10 +752,8 @@ export class EngineService {
       } else {
         // The chunk is being hidden
         lod.levels[0].object.children.forEach((child: Object3D) => {
-          child.userData.onHide(() => {
-            this.handleHiddenProp(child as Group)
-          })
-          child.userData.onUpdate = () => Function.prototype
+          this.propActionSvc.hideProp(child as Group)
+          this.handleHiddenProp(child as Group)
         })
       }
     }
@@ -889,10 +889,11 @@ export class EngineService {
       )
     }
 
-    prop?.userData.onClick(() => {
+    if (prop != null) {
+      this.propActionSvc.clickProp(prop)
       // Needed since the prop's state might have just changed
       this.handleShownProp(prop)
-    })
+    }
   }
 
   private rightClick(event: MouseEvent) {
@@ -994,10 +995,9 @@ export class EngineService {
         true
       )
     }
-    prop.userData.onBump(() => {
-      // Needed since the prop's state might have just changed
-      this.handleShownProp(prop)
-    })
+    this.propActionSvc.bumpProp(prop)
+    // Needed since the prop's state might have just changed
+    this.handleShownProp(prop)
   }
 
   private updateSound() {

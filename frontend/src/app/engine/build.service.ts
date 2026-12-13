@@ -16,13 +16,32 @@ import {
   Scene,
   Vector3
 } from 'three'
-import type {PropCtl} from '../world/prop.service'
 import {COLORS, TERRAIN_HOLE_FLAG, TERRAIN_PAGE_SIZE} from '../utils/constants'
 import {disposeGroupMaterials, X_AXIS, Y_AXIS, Z_AXIS} from '../utils/three'
 import {modelName} from '../utils/utils'
 import {PropActionService} from '../world/prop-action.service'
 import {PropService} from '../world/prop.service'
 import {InputSystemService} from './inputsystem.service'
+
+export type PropCtl =
+  | 'nop'
+  | 'forward'
+  | 'backward'
+  | 'left'
+  | 'right'
+  | 'up'
+  | 'down'
+  | 'rotX'
+  | 'rotnX'
+  | 'rotY'
+  | 'rotnY'
+  | 'rotZ'
+  | 'rotnZ'
+  | 'copy'
+  | 'delete'
+  | 'rotReset'
+  | 'snapGrid'
+  | 'deselect'
 
 export interface SelectedCell {
   page?: Mesh
@@ -45,6 +64,7 @@ export class BuildService {
   buildMode = computed(
     () => this.selectedProps().length > 0 || this.selectedCell().page != null
   )
+  propControl = new Subject<PropCtl>()
   cellControl = new Subject<{action: PropCtl; cameraDirection: Vector3}>()
   propsMoved = new Subject<Group[]>()
   propChanged = new Subject<{oldProp?: Group; newProp: Group}>()
@@ -63,26 +83,6 @@ export class BuildService {
   private readonly inputSysSvc = inject(InputSystemService)
   private readonly propActionSvc = inject(PropActionService)
   private readonly propSvc = inject(PropService)
-
-  initPropCallbacks(prop: Group) {
-    prop.userData.onShow = (shown: () => void) => {
-      this.propActionSvc.showProp(prop)
-      shown()
-    }
-    prop.userData.onHide = (hidden: () => void) => {
-      this.propActionSvc.hideProp(prop)
-      hidden()
-    }
-    prop.userData.onClick = (clicked: () => void) => {
-      this.propActionSvc.clickProp(prop)
-      clicked()
-    }
-    prop.userData.onBump = (bumped: () => void) => {
-      this.propActionSvc.bumpProp(prop)
-      bumped()
-    }
-    prop.userData.onUpdate = () => Function.prototype
-  }
 
   selectProp(prop: Group, multi = false) {
     this.deselectCell()
@@ -471,7 +471,6 @@ export class BuildService {
   private copyProps(props: Group[], dx: number, dz: number) {
     const clones = props.map((orig) => {
       const clone = this.cloneProp(orig)
-      this.initPropCallbacks(clone)
       this.propChanged.next({newProp: clone})
       orig.parent.add(clone)
       this.removePropSelectionBox(orig)
@@ -543,7 +542,6 @@ export class BuildService {
       posOrig: prop.userData.posOrig?.clone() ?? prop.position.clone(),
       rotOrig: intrinsicRot.clone()
     })
-    this.initPropCallbacks(newProp)
     newProp.updateMatrix()
 
     const chunk = prop.parent
@@ -578,7 +576,7 @@ export class BuildService {
         }
       }
       this.propActionSvc.showProp(target)
-      target.userData.onUpdate()
+      this.propActionSvc.propUpdated.next(target)
     })
     Promise.all(tasks).then(() => {
       for (const chunk of chunks) {

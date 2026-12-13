@@ -438,7 +438,6 @@ export class WorldService {
     if (act && g.userData?.isError !== true) {
       await this.propActionSvc.parseActions(g)
     }
-    this.buildSvc.initPropCallbacks(g)
     g.updateMatrix()
     return g
   }

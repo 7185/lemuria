@@ -3,7 +3,7 @@ import {HttpClient} from '@angular/common/http'
 import {computed, effect, inject, Service, signal} from '@angular/core'
 import RWXLoader, {flattenGroup, RWXMaterialManager} from '@lemuria/rwx-loader'
 import * as fflate from 'fflate'
-import {map, Observable, shareReplay, Subject} from 'rxjs'
+import {map, Observable, shareReplay} from 'rxjs'
 import {
   Box3,
   BufferAttribute,
@@ -25,27 +25,6 @@ import {
 } from '../utils/three'
 import {modelName} from '../utils/utils'
 
-export type PropCtl = [
-  'nop',
-  'forward',
-  'backward',
-  'left',
-  'right',
-  'up',
-  'down',
-  'rotX',
-  'rotnX',
-  'rotY',
-  'rotnY',
-  'rotZ',
-  'rotnZ',
-  'copy',
-  'delete',
-  'rotReset',
-  'snapGrid',
-  'deselect'
-][number]
-
 export type PropEntry = [
   number,
   number,
@@ -64,7 +43,6 @@ export type PropEntry = [
 export class PropService {
   private readonly http = inject(HttpClient)
   private readonly settings = inject(SettingsService)
-  propControl = new Subject<PropCtl>()
   path = signal('')
   rwxMaterialManager: RWXMaterialManager
   audioPath = computed(() => `${this.path()}/sounds`)

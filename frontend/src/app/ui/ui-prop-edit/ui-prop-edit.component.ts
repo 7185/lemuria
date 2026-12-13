@@ -24,9 +24,8 @@ import {
   faTrashCan
 } from '@fortawesome/free-solid-svg-icons'
 import {provideTranslocoScope, TranslocoDirective} from '@jsverse/transloco'
-import type {PropCtl} from '../../world/prop.service'
+import type {PropCtl} from '../../engine/build.service'
 import {BuildService} from '../../engine/build.service'
-import {PropService} from '../../world/prop.service'
 
 @Component({
   imports: [
@@ -76,7 +75,6 @@ export class UiPropEditComponent {
   )
 
   protected readonly buildSvc = inject(BuildService)
-  private readonly propSvc = inject(PropService)
 
   updateName(name: string) {
     const prop = this.buildSvc.selectedProp()
@@ -104,7 +102,7 @@ export class UiPropEditComponent {
 
   trigger(event: MouseEvent, control: PropCtl) {
     if (event.button === 0) {
-      this.propSvc.propControl.next(control)
+      this.buildSvc.propControl.next(control)
     }
     event.preventDefault()
   }

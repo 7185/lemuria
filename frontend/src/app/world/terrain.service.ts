@@ -21,7 +21,7 @@ import {
   Texture
 } from 'three'
 import {BVHHelper} from 'three-mesh-bvh'
-import type {PropCtl} from './prop.service'
+import type {PropCtl} from '../engine/build.service'
 import {environment} from '../../environments/environment'
 import {BuildService} from '../engine/build.service'
 import {EngineService} from '../engine/engine.service'
