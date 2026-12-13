@@ -2,6 +2,7 @@ import {JwtModule, JwtService} from '@nestjs/jwt'
 import {Test, TestingModule} from '@nestjs/testing'
 import {config} from '../app.config.js'
 import {UserService} from '../user/user.service.js'
+import {extractCookie} from '../utils/utils.js'
 import {AuthService} from './auth.service.js'
 
 describe(AuthService.name, () => {
@@ -24,42 +25,31 @@ describe(AuthService.name, () => {
     expect(authService).toBeDefined()
   })
 
-  it('should enforce JWT token type for access and refresh cookies', () => {
+  it('should enforce JWT token type for access and refresh tokens', () => {
     const alice = userService.login('alice')
     const accessToken = authService.signAccessToken(alice.id)
     const refreshToken = authService.signRefreshToken(alice.id)
     const untypedToken = jwtService.sign({id: alice.id})
 
-    expect(
-      authService.getUserFromAccessCookie(
-        `${config.cookie.accessName}=${accessToken}`
-      ).id
-    ).toBe(alice.id)
-    expect(
-      authService.getUserFromAccessCookie(
-        `${config.cookie.accessName}=${refreshToken}`
-      ).id
-    ).toBeNull()
-    expect(
-      authService.getUserFromAccessCookie(
-        `${config.cookie.accessName}=${untypedToken}`
-      ).id
-    ).toBeNull()
+    expect(authService.getUserFromToken(accessToken, 'access').id).toBe(
+      alice.id
+    )
+    expect(authService.getUserFromToken(refreshToken, 'access').id).toBeNull()
+    expect(authService.getUserFromToken(untypedToken, 'access').id).toBeNull()
+    expect(authService.getUserFromToken(null, 'access').id).toBeNull()
 
-    expect(
-      authService.getUserFromRefreshCookie(
-        `${config.cookie.refreshName}=${refreshToken}`
-      ).id
-    ).toBe(alice.id)
-    expect(
-      authService.getUserFromRefreshCookie(
-        `${config.cookie.refreshName}=${accessToken}`
-      ).id
-    ).toBeNull()
-    expect(
-      authService.getUserFromRefreshCookie(
-        `${config.cookie.refreshName}=${untypedToken}`
-      ).id
-    ).toBeNull()
+    expect(authService.getUserFromToken(refreshToken, 'refresh').id).toBe(
+      alice.id
+    )
+    expect(authService.getUserFromToken(accessToken, 'refresh').id).toBeNull()
+    expect(authService.getUserFromToken(untypedToken, 'refresh').id).toBeNull()
+  })
+
+  it('should extract exact cookie names without matching suffixes', () => {
+    const name = config.cookie.accessName
+    expect(extractCookie(undefined, name)).toBeNull()
+    expect(extractCookie(`evil_${name}=bad`, name)).toBeNull()
+    expect(extractCookie(`evil_${name}=bad; ${name}=good`, name)).toBe('good')
+    expect(extractCookie(`${name}=a=b; other=1`, name)).toBe('a=b')
   })
 })

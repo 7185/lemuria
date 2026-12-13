@@ -1,3 +1,5 @@
+import {getSecretKey} from './utils/utils.js'
+
 interface AppConfig {
   cache: {
     threshold: number
@@ -55,5 +57,5 @@ export const config: AppConfig = {
   },
   positionUpdateTick: 200,
   heartbeatRate: 60000,
-  secret: '**changeme**'
+  secret: getSecretKey() ?? '**changeme**'
 }

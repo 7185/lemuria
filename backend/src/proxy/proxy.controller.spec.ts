@@ -23,7 +23,7 @@ describe('ProxyController', () => {
       providers: [
         AuthGuard,
         {provide: ProxyService, useValue: mockProxyService},
-        {provide: AuthService, useValue: {getUserFromAccessCookie: vi.fn()}}
+        {provide: AuthService, useValue: {getUserFromToken: vi.fn()}}
       ]
     }).compile()
 

@@ -13,6 +13,7 @@ import {
 import type {User} from '../user/user.js'
 import {config} from '../app.config.js'
 import {UserService} from '../user/user.service.js'
+import {extractCookie} from '../utils/utils.js'
 import {AuthRequired, CurrentUser} from './auth.guard.js'
 import {AuthService} from './auth.service.js'
 
@@ -57,7 +58,8 @@ export class AuthController {
     @Headers('cookie') cookie: string,
     @Res({passthrough: true}) res: NodeResponse
   ) {
-    const user = this.authService.getUserFromAccessCookie(cookie)
+    const token = extractCookie(cookie, config.cookie.accessName)
+    const user = this.authService.getUserFromToken(token, 'access')
     res.clearCookie(
       config.cookie.accessName,
       this.cookieOptions(config.cookie.accessPath)

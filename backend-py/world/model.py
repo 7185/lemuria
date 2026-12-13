@@ -12,6 +12,28 @@ DEFAULT_CLOUD = {
 }
 
 
+def decode_terrain_page(elevs):
+    """Decode elevation rows into a sparse cell -> [texture, height] map"""
+    page = {}
+    for elev in elevs:
+        width = elev['radius'] * 2
+        textures = [int(n) for n in (elev['textures'] or '').split(' ') if n]
+        heights = [int(n) for n in (elev['heights'] or '').split(' ') if n]
+        if not textures or not heights:
+            continue
+        for i in range(width):
+            row = i * 128
+            for j in range(width):
+                index = width * i + j
+                texture = textures[index] if index < len(textures) else textures[0]
+                height = heights[index] if index < len(heights) else heights[0]
+                if texture == height == 0:
+                    continue
+                cell = row + j + elev['node_x'] + elev['node_z'] * 128
+                page[cell] = [texture, height]
+    return page
+
+
 class World:
     """World class"""
     def __init__(self, world_id):
@@ -156,26 +178,9 @@ class World:
 
     @db_required
     async def get_terrain_page(self, page_x, page_z):
-        page = {}
         elevs = await db.fetchall(
             'SELECT node_x, node_z, radius, textures, heights FROM elev '
             'WHERE wid = ? AND page_x = ? AND page_z = ?',
             (self.world_id, page_x, page_z)
         )
-        for elev in elevs:
-            width = elev['radius'] * 2
-            textures = [int(n) for n in (elev['textures'] or '').split(' ') if n]
-            heights = [int(n) for n in (elev['heights'] or '').split(' ') if n]
-            if not textures or not heights:
-                continue
-            for i in range(width):
-                row = i * 128
-                for j in range(width):
-                    index = width * i + j
-                    texture = textures[index] if index < len(textures) else textures[0]
-                    height = heights[index] if index < len(heights) else heights[0]
-                    if texture == height == 0:
-                        continue
-                    cell = row + j + elev['node_x'] + elev['node_z'] * 128
-                    page[cell] = [texture, height]
-        return page
+        return decode_terrain_page(elevs)

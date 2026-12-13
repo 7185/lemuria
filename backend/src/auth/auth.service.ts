@@ -6,13 +6,6 @@ import {UserService} from '../user/user.service.js'
 
 @Injectable()
 export class AuthService {
-  private readonly cookieAccessRegex = new RegExp(
-    `${config.cookie.accessName}=([^;]+)`
-  )
-  private readonly cookieRefreshRegex = new RegExp(
-    `${config.cookie.refreshName}=([^;]+)`
-  )
-
   constructor(
     private readonly jwtService: JwtService,
     private readonly userService: UserService
@@ -32,25 +25,12 @@ export class AuthService {
     )
   }
 
-  getUserFromAccessCookie(cookie: string) {
-    return this.getUserFromCookie(cookie, this.cookieAccessRegex, 'access')
-  }
-
-  getUserFromRefreshCookie(cookie: string) {
-    return this.getUserFromCookie(cookie, this.cookieRefreshRegex, 'refresh')
-  }
-
-  private getUserFromCookie(
-    cookie: string,
-    regex: RegExp,
-    expectedType: 'access' | 'refresh'
-  ) {
-    const authCookie = regex.exec(cookie)
-    if (!authCookie) {
+  getUserFromToken(token: string | null, expectedType: 'access' | 'refresh') {
+    if (!token) {
       return new User()
     }
     try {
-      const payload = this.jwtService.verify(authCookie[1])
+      const payload = this.jwtService.verify(token)
       if (payload['type'] !== expectedType) {
         return new User()
       }

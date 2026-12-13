@@ -4,7 +4,6 @@ import {WsAdapter} from '@nestjs/platform-ws'
 import {Logger} from 'nestjs-pino'
 import {config} from './app.config.js'
 import {AppModule} from './app.module.js'
-import {getSecretKey} from './utils/utils.js'
 
 const bootstrap = async () => {
   const app = await NestFactory.create<NestNodeApplication>(
@@ -13,7 +12,7 @@ const bootstrap = async () => {
     {
       bufferLogs: true,
       cookies: {
-        secret: getSecretKey() ?? config.secret
+        secret: config.secret
       }
     }
   )

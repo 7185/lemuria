@@ -9,6 +9,8 @@ import {
 } from '@nestjs/common'
 import {Reflector} from '@nestjs/core'
 import type {User} from '../user/user.js'
+import {config} from '../app.config.js'
+import {extractCookie} from '../utils/utils.js'
 import {AuthService} from './auth.service.js'
 
 const AUTH_TYPE_KEY = 'auth:type'
@@ -27,11 +29,10 @@ export class AuthGuard implements CanActivate {
         context.getClass()
       ]) ?? 'access'
     const req = context.switchToHttp().getRequest()
-    const cookie = req.headers?.cookie ?? ''
-    const user =
-      type === 'refresh'
-        ? this.authService.getUserFromRefreshCookie(cookie)
-        : this.authService.getUserFromAccessCookie(cookie)
+    const cookieName =
+      type === 'refresh' ? config.cookie.refreshName : config.cookie.accessName
+    const token = extractCookie(req.headers?.cookie, cookieName)
+    const user = this.authService.getUserFromToken(token, type)
     if (!user.id) {
       throw new UnauthorizedException()
     }

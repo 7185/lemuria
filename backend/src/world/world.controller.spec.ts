@@ -1,13 +1,11 @@
-import {CACHE_MANAGER} from '@nestjs/cache-manager'
 import {BadRequestException, NotFoundException} from '@nestjs/common'
 import {Test, TestingModule} from '@nestjs/testing'
 import {AuthModule} from '../auth/auth.module.js'
-import {DbService} from '../db/db.service.js'
-import {prop, world} from '../db/schema.js'
 import {User} from '../user/user.js'
 import {UserModule} from '../user/user.module.js'
 import {UserService} from '../user/user.service.js'
 import {WorldController} from './world.controller.js'
+import {World} from './world.js'
 import {WorldService} from './world.service.js'
 
 describe(WorldController.name, () => {
@@ -15,46 +13,23 @@ describe(WorldController.name, () => {
   const authUser = new User({id: 'dummy'})
 
   beforeAll(async () => {
-    const mockDb = {
-      db: {
-        select: () => ({
-          from: (table: unknown) => {
-            if (table === world) {
-              const rows = [
-                {
-                  id: 1,
-                  name: 'Lemuria',
-                  data: '{"welcome": "Bienvenue sur Lemuria"}'
-                }
-              ]
-              return Object.assign(Promise.resolve(rows), {
-                where: () => ({limit: () => Promise.resolve(rows)})
+    const mockWorldService = {
+      getList: vi.fn().mockResolvedValue([{id: 1, name: 'Lemuria'}]),
+      getWorld: vi.fn((id: number) =>
+        Promise.resolve(
+          id === 1
+            ? new World({
+                id: 1,
+                name: 'Lemuria',
+                welcome: 'Bienvenue sur Lemuria'
               })
-            }
-            if (table === prop) {
-              return {
-                where: () =>
-                  Promise.resolve([
-                    {
-                      id: 0,
-                      date: 0,
-                      name: 'tracteur1',
-                      x: 0,
-                      y: 0,
-                      z: 0,
-                      pi: 0,
-                      ya: 0,
-                      ro: 0,
-                      desc: null,
-                      act: null
-                    }
-                  ])
-              }
-            }
-            return {where: () => Promise.resolve([])}
-          }
-        })
-      }
+            : new World()
+        )
+      ),
+      getProps: vi
+        .fn()
+        .mockResolvedValue([[0, 0, 'tracteur1', 0, 0, 0, 0, 0, 0, null, null]]),
+      getTerrainPage: vi.fn().mockResolvedValue({})
     }
     const mockUser = {
       authorizedUsers: new Map([
@@ -68,23 +43,13 @@ describe(WorldController.name, () => {
           })
         ]
       ]),
-      getUserFromAccessCookie: () => new User({id: 'dummy'}),
       broadcastUserlist: () => Promise.resolve()
     }
     const module: TestingModule = await Test.createTestingModule({
       imports: [UserModule, AuthModule],
       controllers: [WorldController],
-      providers: [
-        WorldService,
-        DbService,
-        {
-          provide: CACHE_MANAGER,
-          useValue: {get: () => null, set: () => vi.fn()}
-        }
-      ]
+      providers: [{provide: WorldService, useValue: mockWorldService}]
     })
-      .overrideProvider(DbService)
-      .useValue(mockDb)
       .overrideProvider(UserService)
       .useValue(mockUser)
       .compile()
@@ -116,13 +81,9 @@ describe(WorldController.name, () => {
         BadRequestException
       )
 
-      const getWorldSpy = vi
-        .spyOn(controller['worldService'], 'getWorld')
-        .mockResolvedValueOnce({id: null} as any)
       await expect(controller.worldGet(authUser, '999')).rejects.toThrow(
         NotFoundException
       )
-      getWorldSpy.mockRestore()
     })
 
     it('should return world 1', async () => {

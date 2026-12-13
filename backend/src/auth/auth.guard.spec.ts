@@ -2,6 +2,7 @@ import type {ExecutionContext} from '@nestjs/common'
 import {UnauthorizedException} from '@nestjs/common'
 import {GUARDS_METADATA} from '@nestjs/common/constants.js'
 import {Reflector} from '@nestjs/core'
+import {config} from '../app.config.js'
 import {ProxyController} from '../proxy/proxy.controller.js'
 import {User} from '../user/user.js'
 import {WorldController} from '../world/world.controller.js'
@@ -25,12 +26,15 @@ const createContext = (
 
 describe(AuthGuard.name, () => {
   const validUser = new User({id: 'u1', name: 'alice'})
+  const accessCookie = `${config.cookie.accessName}=valid_access`
+  const refreshCookie = `${config.cookie.refreshName}=valid_refresh`
   const mockAuthService = {
-    getUserFromAccessCookie: vi.fn((cookie: string) =>
-      cookie === 'valid_access' ? validUser : new User()
-    ),
-    getUserFromRefreshCookie: vi.fn((cookie: string) =>
-      cookie === 'valid_refresh' ? validUser : new User()
+    getUserFromToken: vi.fn(
+      (token: string | null, type: 'access' | 'refresh') =>
+        (type === 'access' && token === 'valid_access') ||
+        (type === 'refresh' && token === 'valid_refresh')
+          ? validUser
+          : new User()
     )
   } as unknown as AuthService
 
@@ -40,13 +44,13 @@ describe(AuthGuard.name, () => {
     expect(() => guard.canActivate(createContext().ctx)).toThrow(
       UnauthorizedException
     )
-    expect(() => guard.canActivate(createContext('valid_refresh').ctx)).toThrow(
+    expect(() => guard.canActivate(createContext(refreshCookie).ctx)).toThrow(
       UnauthorizedException
     )
   })
 
   it('should allow access routes with a valid access cookie and attach req.user', () => {
-    const {ctx, req} = createContext('valid_access')
+    const {ctx, req} = createContext(accessCookie)
     expect(guard.canActivate(ctx)).toBe(true)
     expect(req.user).toBe(validUser)
   })
@@ -59,14 +63,14 @@ describe(AuthGuard.name, () => {
     ).toThrow(UnauthorizedException)
     expect(() =>
       guard.canActivate(
-        createContext('valid_access', AuthController.prototype.authRenew).ctx
+        createContext(accessCookie, AuthController.prototype.authRenew).ctx
       )
     ).toThrow(UnauthorizedException)
   })
 
   it('should allow refresh routes with a valid refresh cookie and attach req.user', () => {
     const {ctx, req} = createContext(
-      'valid_refresh',
+      refreshCookie,
       AuthController.prototype.authRenew
     )
     expect(guard.canActivate(ctx)).toBe(true)

@@ -31,7 +31,7 @@ describe(WsGateway.name, () => {
   let gateway: WsGateway
   let validUser: User
   let mockAuthService: {
-    getUserFromAccessCookie: ReturnType<typeof vi.fn>
+    getUserFromToken: ReturnType<typeof vi.fn>
   }
   let mockUserService: {
     authorizedUsers: Map<string, User>
@@ -46,8 +46,8 @@ describe(WsGateway.name, () => {
     validUser = new User({id: 'dummy', name: 'alice'})
 
     mockAuthService = {
-      getUserFromAccessCookie: vi.fn((cookie: string) =>
-        cookie === 'valid_cookie' ? validUser : new User({})
+      getUserFromToken: vi.fn((token: string | null, type: string) =>
+        token === 'valid_token' && type === 'access' ? validUser : new User({})
       )
     }
     mockUserService = {
@@ -94,7 +94,7 @@ describe(WsGateway.name, () => {
     it('should register user websocket, start timers and broadcast join', () => {
       const {socket, raw} = createMockSocket()
       const requestMock = {
-        headers: {cookie: 'valid_cookie'}
+        headers: {cookie: `${config.cookie.accessName}=valid_token`}
       } as IncomingMessage
 
       gateway.handleConnection(socket, requestMock)
@@ -118,7 +118,7 @@ describe(WsGateway.name, () => {
       const client1 = createMockSocket()
       const client2 = createMockSocket()
       const requestMock = {
-        headers: {cookie: 'valid_cookie'}
+        headers: {cookie: `${config.cookie.accessName}=valid_token`}
       } as IncomingMessage
 
       gateway.handleConnection(client1.socket, requestMock)
@@ -168,7 +168,7 @@ describe(WsGateway.name, () => {
     it('should terminate unresponsive sockets that miss a pong', () => {
       const client = createMockSocket()
       const requestMock = {
-        headers: {cookie: 'valid_cookie'}
+        headers: {cookie: `${config.cookie.accessName}=valid_token`}
       } as IncomingMessage
 
       gateway.handleConnection(client.socket, requestMock)
@@ -192,7 +192,7 @@ describe(WsGateway.name, () => {
     it('should skip pinging sockets that are not OPEN', () => {
       const client = createMockSocket(WebSocket.CLOSING)
       const requestMock = {
-        headers: {cookie: 'valid_cookie'}
+        headers: {cookie: `${config.cookie.accessName}=valid_token`}
       } as IncomingMessage
 
       gateway.handleConnection(client.socket, requestMock)
@@ -206,7 +206,7 @@ describe(WsGateway.name, () => {
     it('should clear websocket, stop timers and broadcast part on disconnect', () => {
       const {socket} = createMockSocket()
       const requestMock = {
-        headers: {cookie: 'valid_cookie'}
+        headers: {cookie: `${config.cookie.accessName}=valid_token`}
       } as IncomingMessage
 
       gateway.handleConnection(socket, requestMock)
@@ -234,7 +234,7 @@ describe(WsGateway.name, () => {
       const {socket, emit} = createMockSocket()
 
       gateway.handleConnection(socket, {
-        headers: {cookie: 'valid_cookie'}
+        headers: {cookie: `${config.cookie.accessName}=valid_token`}
       } as IncomingMessage)
 
       emit('message', Buffer.from(JSON.stringify({type: 'msg', data: 'Hello'})))
@@ -274,7 +274,7 @@ describe(WsGateway.name, () => {
       const {socket, emit} = createMockSocket()
 
       gateway.handleConnection(socket, {
-        headers: {cookie: 'valid_cookie'}
+        headers: {cookie: `${config.cookie.accessName}=valid_token`}
       } as IncomingMessage)
       mockUserService.broadcast.mockClear()
 
@@ -320,7 +320,7 @@ describe(WsGateway.name, () => {
       const client1 = createMockSocket()
       const client2 = createMockSocket()
       const requestMock = {
-        headers: {cookie: 'valid_cookie'}
+        headers: {cookie: `${config.cookie.accessName}=valid_token`}
       } as IncomingMessage
 
       gateway.handleConnection(client1.socket, requestMock)
@@ -343,7 +343,7 @@ describe(WsGateway.name, () => {
     it('should unsubscribe all active user timers on shutdown', () => {
       const {socket} = createMockSocket()
       gateway.handleConnection(socket, {
-        headers: {cookie: 'valid_cookie'}
+        headers: {cookie: `${config.cookie.accessName}=valid_token`}
       } as IncomingMessage)
 
       const posTimer = validUser.positionTimer

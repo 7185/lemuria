@@ -1,5 +1,5 @@
 import type {ElementRef} from '@angular/core'
-import type {LOD, Sprite, Vector3Like} from 'three'
+import type {LOD, Object3D, Sprite, Vector3Like} from 'three'
 import {effect, inject, Service, signal} from '@angular/core'
 import {toObservable} from '@angular/core/rxjs-interop'
 import {fromEvent, Subscription, timer} from 'rxjs'
@@ -10,7 +10,6 @@ import {
   Euler,
   Group,
   Mesh,
-  Object3D,
   PerspectiveCamera,
   Raycaster,
   Scene,
@@ -52,16 +51,6 @@ import {RemoteUsers} from './remote-users'
 BufferGeometry.prototype.computeBoundsTree = computeBoundsTree
 BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree
 Mesh.prototype.raycast = acceleratedRaycast
-
-// Don't update matrix for props that are out of visibility range to speed up
-// the render loop
-const _updateMatrixWorld = Object3D.prototype.updateMatrixWorld
-Object3D.prototype.updateMatrixWorld = function (force?: boolean) {
-  if (this.name.endsWith('.rwx') && !this.parent?.visible) {
-    return
-  }
-  _updateMatrixWorld.call(this, force)
-}
 
 // This defines which chunks (offset from the current chunk we sit in) we will
 // query for collisions for each player movement step

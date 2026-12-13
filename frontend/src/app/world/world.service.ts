@@ -54,6 +54,18 @@ export interface Avatar {
   explicit: Map<string, string>
 }
 
+// Skip matrix updates for props inside hidden / out-of-range chunks to speed up the render loop
+class ChunkGroup extends Group {
+  override matrixAutoUpdate = false
+
+  override updateMatrixWorld(force?: boolean) {
+    if ((!this.visible || !this.parent?.visible) && !force) {
+      return
+    }
+    super.updateMatrixWorld(force)
+  }
+}
+
 @Service()
 export class WorldService {
   avatarList: Avatar[] = []
@@ -705,7 +717,7 @@ export class WorldService {
             toArray(), // Wait for all props to be loaded before proceeding
             map((objs: Object3D[]) => {
               loaded = true
-              const chunkGroup = new Group().add(...objs)
+              const chunkGroup = new ChunkGroup().add(...objs)
               // Set metadata on the chunk
               chunkGroup.userData.world = {
                 chunk: {x: chunkPos.x, z: chunkPos.z}

@@ -59,26 +59,14 @@ describe(AuthController.name, () => {
       const accessToken = cookies[config.cookie.accessName]
       const refreshToken = cookies[config.cookie.refreshName]
 
-      expect(
-        authService.getUserFromAccessCookie(
-          `${config.cookie.accessName}=${accessToken}`
-        ).id
-      ).toBe(user.id)
-      expect(
-        authService.getUserFromAccessCookie(
-          `${config.cookie.accessName}=${refreshToken}`
-        ).id
-      ).toBeNull()
-      expect(
-        authService.getUserFromRefreshCookie(
-          `${config.cookie.refreshName}=${refreshToken}`
-        ).id
-      ).toBe(user.id)
-      expect(
-        authService.getUserFromRefreshCookie(
-          `${config.cookie.refreshName}=${accessToken}`
-        ).id
-      ).toBeNull()
+      expect(authService.getUserFromToken(accessToken, 'access').id).toBe(
+        user.id
+      )
+      expect(authService.getUserFromToken(refreshToken, 'access').id).toBeNull()
+      expect(authService.getUserFromToken(refreshToken, 'refresh').id).toBe(
+        user.id
+      )
+      expect(authService.getUserFromToken(accessToken, 'refresh').id).toBeNull()
     })
 
     it('should handle missing body and cap overly long logins', () => {
@@ -118,7 +106,7 @@ describe(AuthController.name, () => {
 
       controller.authLogin({login: 'bob', password: 'pw'}, responseMock)
       const accessCookie = `${config.cookie.accessName}=${cookies[config.cookie.accessName]}`
-      const refreshCookie = `${config.cookie.refreshName}=${cookies[config.cookie.refreshName]}`
+      const refreshToken = cookies[config.cookie.refreshName]
 
       expect(controller.authLogout(accessCookie, responseMock)).toStrictEqual(
         {}
@@ -131,7 +119,9 @@ describe(AuthController.name, () => {
         config.cookie.refreshName,
         expect.objectContaining({path: config.cookie.refreshPath})
       )
-      expect(authService.getUserFromRefreshCookie(refreshCookie).id).toBeNull()
+      expect(
+        authService.getUserFromToken(refreshToken, 'refresh').id
+      ).toBeNull()
     })
   })
 

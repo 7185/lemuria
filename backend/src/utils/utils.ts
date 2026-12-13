@@ -16,3 +16,22 @@ export const getSecretKey = (): string | null => {
   }
   return null
 }
+
+export const extractCookie = (
+  header: string | undefined,
+  name: string
+): string | null => {
+  if (!header) {
+    return null
+  }
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=')
+    if (idx === -1) {
+      continue
+    }
+    if (part.slice(0, idx).trim() === name) {
+      return part.slice(idx + 1).trim() || null
+    }
+  }
+  return null
+}

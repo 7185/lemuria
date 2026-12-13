@@ -5,6 +5,48 @@ import {DbService} from '../db/db.service.js'
 import {elev, prop, world} from '../db/schema.js'
 import {World} from './world.js'
 
+export interface ElevRow {
+  node_x: number
+  node_z: number
+  radius: number
+  textures: string | null
+  heights: string | null
+}
+
+export const decodeTerrainPage = (
+  elevs: ElevRow[]
+): Partial<Record<number, [number, number]>> => {
+  const page: Partial<Record<number, [number, number]>> = {}
+  for (const e of elevs) {
+    const width = e.radius * 2
+    const textures = (e.textures ?? '')
+      .split(' ')
+      .filter(Boolean)
+      .map((n: string) => parseInt(n, 10))
+    const heights = (e.heights ?? '')
+      .split(' ')
+      .filter(Boolean)
+      .map((n: string) => parseInt(n, 10))
+    if (textures.length === 0 || heights.length === 0) {
+      continue
+    }
+    for (let i = 0; i < width; i++) {
+      const row = i * 128
+      for (let j = 0; j < width; j++) {
+        const idx = width * i + j
+        const texture = idx < textures.length ? textures[idx] : textures[0]
+        const height = idx < heights.length ? heights[idx] : heights[0]
+        if (texture === 0 && height === 0) {
+          continue
+        }
+        const cell = row + j + e.node_x + e.node_z * 128
+        page[cell] = [texture, height]
+      }
+    }
+  }
+  return page
+}
+
 @Injectable()
 export class WorldService {
   constructor(
@@ -98,7 +140,6 @@ export class WorldService {
     let page: Partial<Record<number, [number, number]>> | undefined =
       await this.cache.get(cacheKey)
     if (page == null) {
-      page = {}
       const elevs = await this.db.db
         .select({
           node_x: elev.node_x,
@@ -111,33 +152,7 @@ export class WorldService {
         .where(
           and(eq(elev.wid, wid), eq(elev.page_x, pageX), eq(elev.page_z, pageZ))
         )
-      for (const e of elevs) {
-        const width = e.radius * 2
-        const textures = (e.textures ?? '')
-          .split(' ')
-          .filter(Boolean)
-          .map((n: string) => parseInt(n, 10))
-        const heights = (e.heights ?? '')
-          .split(' ')
-          .filter(Boolean)
-          .map((n: string) => parseInt(n, 10))
-        if (textures.length === 0 || heights.length === 0) {
-          continue
-        }
-        for (let i = 0; i < width; i++) {
-          const row = i * 128
-          for (let j = 0; j < width; j++) {
-            const idx = width * i + j
-            const texture = idx < textures.length ? textures[idx] : textures[0]
-            const height = idx < heights.length ? heights[idx] : heights[0]
-            if (texture === 0 && height === 0) {
-              continue
-            }
-            const cell = row + j + e.node_x + e.node_z * 128
-            page[cell] = [texture, height]
-          }
-        }
-      }
+      page = decodeTerrainPage(elevs)
       await this.cache.set(cacheKey, page)
     }
     return page

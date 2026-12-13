@@ -12,6 +12,7 @@ import {config} from '../app.config.js'
 import {AuthService} from '../auth/auth.service.js'
 import {User} from '../user/user.js'
 import {UserService} from '../user/user.service.js'
+import {extractCookie} from '../utils/utils.js'
 
 export const WS_SESSION_REPLACED = 4000
 
@@ -46,9 +47,11 @@ export class WsGateway
   ) {}
 
   handleConnection(client: WebSocket, request: IncomingMessage) {
-    const user = this.authSvc.getUserFromAccessCookie(
-      request.headers.cookie ?? ''
+    const token = extractCookie(
+      request.headers.cookie,
+      config.cookie.accessName
     )
+    const user = this.authSvc.getUserFromToken(token, 'access')
     client.on('error', (err) => {
       this.logger.warn(
         `WebSocket error${user.id ? ` for user ${user.id}` : ''}: ${err.message}`
