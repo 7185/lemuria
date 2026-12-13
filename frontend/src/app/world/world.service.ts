@@ -1,6 +1,5 @@
 import type {Observable, Subscription} from 'rxjs'
 import type {Object3D, Vector3Like} from 'three'
-import {HttpClient} from '@angular/common/http'
 import {computed, inject, Service, signal} from '@angular/core'
 import {toObservable} from '@angular/core/rxjs-interop'
 import {
@@ -12,6 +11,7 @@ import {
   finalize,
   firstValueFrom,
   from,
+  interval,
   map,
   mergeMap,
   of,
@@ -22,13 +22,10 @@ import {
   throwError,
   toArray
 } from 'rxjs'
-import {Box3, Cache, Group, LOD} from 'three'
+import {Box3, Cache, Group, LOD, Vector3} from 'three'
 import type {AvatarAnimationManager} from '../animation/avatar-animation.manager'
 import type {User} from '../user/user.model'
-import type {LightData} from './lighting.service'
-import type {PropEntry} from './prop.service'
-import type {SkyData} from './sky.service'
-import type {TerrainData, WaterData} from './terrain.service'
+import type {PropEntry, WorldData, WorldSummary} from './world-api.service'
 import {environment} from '../../environments/environment'
 import {AvatarAnimationService} from '../animation/avatar-animation.service'
 import {AuthService} from '../auth/auth.service'
@@ -48,6 +45,7 @@ import {PropActionService} from './prop-action.service'
 import {PropService} from './prop.service'
 import {SkyService} from './sky.service'
 import {TerrainService} from './terrain.service'
+import {WorldApiService} from './world-api.service'
 
 export interface Avatar {
   name: string
@@ -56,26 +54,13 @@ export interface Avatar {
   explicit: Map<string, string>
 }
 
-interface WorldData {
-  id: number
-  name: string
-  sky: SkyData
-  path: string
-  welcome?: string
-  terrain?: TerrainData
-  entry?: string
-  gravity?: number
-  water?: WaterData
-  light: LightData
-}
-
 @Service()
 export class WorldService {
   avatarList: Avatar[] = []
   ownAvatar = signal<number | null>(null)
   gestures = signal<Map<string, string>>(new Map())
   worldId = signal(0)
-  private rawWorldList = signal<{id: number; name: string; users: number}[]>([])
+  private rawWorldList = signal<WorldSummary[]>([])
   worldList = computed(() => {
     const counts = new Map<number, number>()
     for (const u of this.userSvc.userList()) {
@@ -88,7 +73,7 @@ export class WorldService {
     }))
   })
 
-  private readonly http = inject(HttpClient)
+  private readonly worldApi = inject(WorldApiService)
   private readonly engineSvc = inject(EngineService)
   private readonly skySvc = inject(SkyService)
   private readonly lightingSvc = inject(LightingService)
@@ -124,13 +109,18 @@ export class WorldService {
   private maxLodDistance: number = environment.world.lod.maxDistance
 
   private uAvatarListener: Subscription
+  private posSyncSub: Subscription | null = null
+  private lastSentPos: [Vector3, Vector3] = [new Vector3(), new Vector3()]
+  private tmpPosToSend: [Vector3, Vector3] = [new Vector3(), new Vector3()]
+  private lastSentGesture: string | null = null
+  private lastSentState: string | null = null
 
   constructor() {
     toObservable(this.authSvc.getLogged()).subscribe((u) => {
       if (!u.id) {
         return
       }
-      this.getWorlds().subscribe((w) => {
+      this.worldApi.getWorlds().subscribe((w) => {
         this.rawWorldList.set(w)
         const home = this.settings.get('home')
         if (home?.world || home?.position) {
@@ -172,7 +162,7 @@ export class WorldService {
         }
 
         this.cancelChunkLoading()
-        this.getWorld(targetWorld.id).subscribe((w: WorldData) => {
+        this.worldApi.getWorld(targetWorld.id).subscribe((w) => {
           this.teleportSvc.teleportFrom(this.worldName, currentPos, isNew)
           this.setWorld(w, position)
         })
@@ -285,29 +275,9 @@ export class WorldService {
   }
 
   getAvatars(path: string): Observable<Avatar[]> {
-    return this.http
-      .get(`${path}/avatars/avatars.dat`, {responseType: 'arraybuffer'})
-      .pipe(
-        map((buffer) => {
-          let content: string
-          try {
-            content = new TextDecoder('utf-8', {fatal: true}).decode(buffer)
-          } catch {
-            content = new TextDecoder('windows-1252').decode(buffer)
-          }
-          return this.parseAvatars(content)
-        }),
-        catchError(() => of([]))
-      )
-  }
-
-  getWorld(worldId: number) {
-    return this.http.get(`${environment.url.server}/world/${worldId}`)
-  }
-
-  getWorlds() {
-    return this.http.get<{id: number; name: string; users: number}[]>(
-      `${environment.url.server}/world/`
+    return this.worldApi.getAvatarsDat(path).pipe(
+      map((content) => this.parseAvatars(content)),
+      catchError(() => of([]))
     )
   }
 
@@ -328,6 +298,8 @@ export class WorldService {
 
   initWorld() {
     this.uAvatarListener?.unsubscribe()
+    this.posSyncSub?.unsubscribe()
+    this.posSyncSub = interval(200).subscribe(() => this.syncPosition())
 
     // listeners
     // other avatars
@@ -354,6 +326,10 @@ export class WorldService {
     this.resetChunks()
     this.engineSvc.resetChunkLODMap()
     this.uAvatarListener?.unsubscribe()
+    this.posSyncSub?.unsubscribe()
+    this.posSyncSub = null
+    this.lastSentState = null
+    this.lastSentGesture = null
     this.worldId.set(0)
     this.worldName = 'Nowhere'
     this.worldEntry = null
@@ -380,6 +356,46 @@ export class WorldService {
     return {
       world: this.worldName,
       position: posToStringYaw(this.engineSvc.position[0], this.engineSvc.yaw)
+    }
+  }
+
+  private syncPosition() {
+    if (!this.socket.connected) {
+      this.lastSentState = null
+      this.lastSentGesture = null
+      return
+    }
+    const {gesture, state} = this.engineSvc
+    const [pos, ori] = this.engineSvc.position
+    this.tmpPosToSend[0].set(
+      +pos.x.toFixed(2),
+      +pos.y.toFixed(2),
+      +pos.z.toFixed(2)
+    )
+    this.tmpPosToSend[1].set(
+      +ori.x.toFixed(2),
+      +ori.y.toFixed(2),
+      +ori.z.toFixed(2)
+    )
+    if (
+      !this.lastSentPos[0].equals(this.tmpPosToSend[0]) ||
+      !this.lastSentPos[1].equals(this.tmpPosToSend[1]) ||
+      gesture !== this.lastSentGesture ||
+      state !== this.lastSentState
+    ) {
+      this.socket.sendMessage({
+        type: 'pos',
+        data: {
+          pos: this.tmpPosToSend[0],
+          ori: this.tmpPosToSend[1],
+          state,
+          gesture
+        }
+      })
+      this.lastSentPos[0].copy(this.tmpPosToSend[0])
+      this.lastSentPos[1].copy(this.tmpPosToSend[1])
+      this.lastSentGesture = gesture
+      this.lastSentState = state
     }
   }
 
@@ -649,14 +665,13 @@ export class WorldService {
 
     // We first need to fetch the list of props, we cannot go further
     // with this chunk if this call fails
-    return this.propSvc
-      .props(
-        this.worldId(),
-        x * this.chunkWidth - this.chunkWidth / 2,
-        x * this.chunkWidth + this.chunkWidth / 2,
-        z * this.chunkDepth - this.chunkDepth / 2,
-        z * this.chunkDepth + this.chunkDepth / 2
-      )
+    return this.worldApi
+      .getProps(this.worldId(), {
+        minX: x * this.chunkWidth - this.chunkWidth / 2,
+        maxX: x * this.chunkWidth + this.chunkWidth / 2,
+        minZ: z * this.chunkDepth - this.chunkDepth / 2,
+        maxZ: z * this.chunkDepth + this.chunkDepth / 2
+      })
       .pipe(
         mergeMap((props: {entries: PropEntry[]}) => {
           if (props.entries.length === 0) {

@@ -1,7 +1,6 @@
 import type {Observable} from 'rxjs'
 import type {Vector3} from 'three'
 import type {BVHOptions, MeshBVH} from 'three-mesh-bvh'
-import {HttpClient} from '@angular/common/http'
 import {effect, inject, Service, signal} from '@angular/core'
 import {catchError, EMPTY, finalize, forkJoin, from, map, of} from 'rxjs'
 import {
@@ -32,6 +31,7 @@ import {disposeMaterial} from '../utils/three'
 import {rgbToHex} from '../utils/utils'
 import {LightingService} from './lighting.service'
 import {PropService} from './prop.service'
+import {WorldApiService} from './world-api.service'
 
 export interface WaterData {
   enabled?: boolean
@@ -60,7 +60,7 @@ export class TerrainService {
   terrain: Group | null = null
   water: Group | null = null
   hasCopiedCell = signal(false)
-  private readonly http = inject(HttpClient)
+  private readonly worldApi = inject(WorldApiService)
   private readonly buildSvc = inject(BuildService)
   private readonly engineSvc = inject(EngineService)
   private readonly inputSysSvc = inject(InputSystemService)
@@ -104,12 +104,6 @@ export class TerrainService {
       for (const texture of textures) {
         this.applyTextureFiltering(texture)
       }
-    })
-  }
-
-  getTerrain(worldId: number, pageX: number, pageZ: number) {
-    return this.http.get(`${environment.url.server}/world/${worldId}/terrain`, {
-      params: {page_x: pageX, page_z: pageZ}
     })
   }
 
@@ -444,7 +438,8 @@ flat varying vec2 vCellOrigin;`
     const pageKey = `${xPage}_${zPage}`
     this.loadingPages.add(pageKey)
 
-    this.getTerrain(worldId, xPage, zPage)
+    this.worldApi
+      .getTerrain(worldId, xPage, zPage)
       .pipe(
         catchError(() => EMPTY),
         finalize(() => this.loadingPages.delete(pageKey))

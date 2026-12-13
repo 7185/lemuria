@@ -1,4 +1,4 @@
-import type {Vector3} from 'three'
+import type {Vector3Like} from 'three'
 import {inject, Service, signal} from '@angular/core'
 import {Subject} from 'rxjs'
 import {AuthService} from '../auth/auth.service'
@@ -70,7 +70,7 @@ export class UserService {
 
   setPosition(
     userId: string,
-    position: [Vector3, Vector3],
+    position: [Vector3Like, Vector3Like],
     state = 'idle',
     gesture: string | null = null
   ) {

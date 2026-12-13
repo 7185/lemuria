@@ -1,5 +1,4 @@
 import type {Material, Object3D} from 'three'
-import {HttpClient} from '@angular/common/http'
 import {computed, effect, inject, Service, signal} from '@angular/core'
 import RWXLoader, {flattenGroup, RWXMaterialManager} from '@lemuria/rwx-loader'
 import * as fflate from 'fflate'
@@ -15,7 +14,6 @@ import {
   MeshBasicMaterial,
   Vector3
 } from 'three'
-import {environment} from '../../environments/environment'
 import {SettingsService} from '../settings/settings.service'
 import {COLORS} from '../utils/constants'
 import {
@@ -25,23 +23,8 @@ import {
 } from '../utils/three'
 import {modelName} from '../utils/utils'
 
-export type PropEntry = [
-  number,
-  number,
-  string,
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-  string?,
-  string?
-]
-
 @Service()
 export class PropService {
-  private readonly http = inject(HttpClient)
   private readonly settings = inject(SettingsService)
   path = signal('')
   rwxMaterialManager: RWXMaterialManager
@@ -79,44 +62,6 @@ export class PropService {
       this.basicLoader.setPath(rwxPath).setResourcePath(resPath)
       this.rwxPropLoader.setPath(rwxPath).setResourcePath(resPath)
     })
-  }
-
-  props(
-    worldId: number,
-    minX: number | null,
-    maxX: number | null,
-    minZ: number | null,
-    maxZ: number | null
-  ) {
-    // Craft params for props GET request
-    const opts: {
-      params: {
-        min_x?: number
-        max_x?: number
-        min_z?: number
-        max_z?: number
-      }
-    } = {
-      params: {}
-    }
-
-    if (minX != null) {
-      opts.params.min_x = minX
-    }
-    if (maxX != null) {
-      opts.params.max_x = maxX
-    }
-    if (minZ != null) {
-      opts.params.min_z = minZ
-    }
-    if (maxZ != null) {
-      opts.params.max_z = maxZ
-    }
-
-    return this.http.get<{entries: PropEntry[]}>(
-      `${environment.url.server}/world/${worldId}/props`,
-      opts
-    )
   }
 
   loadModel(name: string, basic = false): Observable<Group> {

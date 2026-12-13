@@ -10,7 +10,11 @@ import {
   VirtualScrollerComponent,
   VirtualScrollerModule
 } from '@iharbeck/ngx-virtual-scroller'
-import {provideTranslocoScope, TranslocoDirective} from '@jsverse/transloco'
+import {
+  provideTranslocoScope,
+  TranslocoDirective,
+  TranslocoService
+} from '@jsverse/transloco'
 import type {Message} from '../../network/socket.service'
 import {SocketService} from '../../network/socket.service'
 import {SettingsService} from '../../settings/settings.service'
@@ -50,6 +54,7 @@ export class UiChatZoneComponent {
   protected readonly socket = inject(SocketService)
   protected readonly userSvc = inject(UserService)
   private readonly settings = inject(SettingsService)
+  private readonly translocoSvc = inject(TranslocoService)
   protected readonly icon = {faComments}
   protected messages: Message[] = []
   protected message = ''
@@ -69,9 +74,13 @@ export class UiChatZoneComponent {
         this.colors[u.id] = '#' + u.id.substring(0, 6)
         this.names[u.id] = u.name
       }
-      this.messages.push(msg)
+      const entry =
+        msg.type === 'err' && msg.key
+          ? {...msg, data: this.translocoSvc.translate(msg.key)}
+          : msg
+      this.messages.push(entry)
       if (this.virtualScroller() == null) return
-      this.virtualScroller().scrollInto(msg)
+      this.virtualScroller().scrollInto(entry)
     })
   }
 
