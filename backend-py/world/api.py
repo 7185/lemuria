@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 """World API routes"""
 
+import time
 from quart import request, Blueprint, current_app, g
 from quart_jwt_extended import get_jwt_identity, jwt_required
 from user.model import User
@@ -22,6 +23,7 @@ async def before_request():
     user = User.get(get_jwt_identity())
     if user is None:
         return {}, 401
+    user.last_seen = time.time()
     g.user = user
 
 @api_world.get('/')
@@ -34,7 +36,7 @@ async def world_get(world_id):
     """World fetching"""
     world = await World(world_id).to_dict()
     if world['name'] is None:
-        return world, 404
+        return {'error': 'World not found'}, 404
     await g.user.set_world(world_id)
     return world, 200
 

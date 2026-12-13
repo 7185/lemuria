@@ -154,7 +154,7 @@ export class ProxyService {
       this.httpService.get<{archived_snapshots?: {closest?: {url?: string}}}>(
         'https://archive.org/wayback/available',
         {
-          params: date ? {url, timestamp: date} : {url},
+          params: {url, timestamp: date || '199501'},
           timeout: config.proxy.timeout
         }
       )

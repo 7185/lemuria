@@ -21,6 +21,7 @@ class World:
         self._welcome = None
         self._path = None
         self._entry = '0N 0W'
+        self._gravity = 1
         self._light = {
             "fog": {
                 "color": [0, 0, 127],
@@ -72,6 +73,7 @@ class World:
             self._welcome = world_data.get('welcome', self._welcome)
             self._path = world_data.get('path', self._path)
             self._entry = world_data.get('entry', self._entry)
+            self._gravity = world_data.get('gravity', self._gravity)
             self._light.update(world_data.get('light', {}))
             sky_data = world_data.get('sky', {})
             clouds_data = sky_data.get('clouds', {})
@@ -96,6 +98,7 @@ class World:
             'welcome': self._welcome,
             'path': self._path,
             'entry': self._entry,
+            'gravity': self._gravity,
             'light': self._light,
             'sky': self._sky,
             'terrain': self._terrain,
@@ -163,6 +166,8 @@ class World:
             width = elev['radius'] * 2
             textures = [int(n) for n in (elev['textures'] or '').split(' ') if n]
             heights = [int(n) for n in (elev['heights'] or '').split(' ') if n]
+            if not textures or not heights:
+                continue
             for i in range(width):
                 row = i * 128
                 for j in range(width):

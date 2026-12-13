@@ -199,13 +199,23 @@ describe('ProxyService', () => {
         }
       )
 
-      // Transient network error must not cache empty result
+      // Transient network error must not cache empty result and defaults timestamp to 199501
       mockHttpService.get.mockReturnValueOnce(
         throwError(() => new Error('timeout'))
       )
       await expect(
         service.archive('https://example.com/transient.jpg')
       ).rejects.toThrow(NotFoundException)
+      expect(mockHttpService.get).toHaveBeenLastCalledWith(
+        'https://archive.org/wayback/available',
+        {
+          params: {
+            url: 'https://example.com/transient.jpg',
+            timestamp: '199501'
+          },
+          timeout: config.proxy.timeout
+        }
+      )
       expect(cacheStore.has('U-https://example.com/transient.jpg')).toBe(false)
     })
   })

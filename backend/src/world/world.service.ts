@@ -115,10 +115,15 @@ export class WorldService {
         const width = e.radius * 2
         const textures = (e.textures ?? '')
           .split(' ')
-          .map((n: string) => parseInt(n))
+          .filter(Boolean)
+          .map((n: string) => parseInt(n, 10))
         const heights = (e.heights ?? '')
           .split(' ')
-          .map((n: string) => parseInt(n))
+          .filter(Boolean)
+          .map((n: string) => parseInt(n, 10))
+        if (textures.length === 0 || heights.length === 0) {
+          continue
+        }
         for (let i = 0; i < width; i++) {
           const row = i * 128
           for (let j = 0; j < width; j++) {

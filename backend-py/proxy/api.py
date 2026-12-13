@@ -5,6 +5,7 @@ import asyncio
 import ipaddress
 import re
 import socket
+import time
 from urllib.parse import urlparse
 
 import httpx
@@ -25,8 +26,10 @@ DATE_RE = re.compile(r'^\d{4,14}$')
 @jwt_required
 async def before_request():
     """Require authenticated user"""
-    if User.get(get_jwt_identity()) is None:
+    user = User.get(get_jwt_identity())
+    if user is None:
         return {}, 401
+    user.last_seen = time.time()
 
 
 def is_private_ip(raw_ip: str) -> bool:
