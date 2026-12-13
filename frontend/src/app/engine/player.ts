@@ -1,12 +1,12 @@
 import type {LOD, Mesh, Vector3Like} from 'three'
 import type {MeshBVH} from 'three-mesh-bvh'
-import {inject, signal} from '@angular/core'
+import {signal} from '@angular/core'
 import {Group, Object3D, Vector3} from 'three'
 import type {AvatarAnimationPlayer} from '../animation/avatar-animation.player'
+import type {InputSystemService} from './inputsystem.service'
 import {environment} from '../../environments/environment'
 import {DEG, TERRAIN_PAGE_SIZE} from '../utils/constants'
 import {radNormalized, shortestAngle, stringToPos} from '../utils/utils'
-import {InputSystemService} from './inputsystem.service'
 import {PlayerCollider} from './player-collider'
 
 export class Player {
@@ -20,7 +20,7 @@ export class Player {
   private static readonly MAX_FALL_SPEED =
     environment.world.physics.maxFallSpeed
 
-  private readonly inputSysSvc = inject(InputSystemService)
+  private readonly inputSysSvc: InputSystemService
 
   avatar: Group
   state = 'idle'
@@ -48,7 +48,8 @@ export class Player {
   private tmpNextDelta = new Vector3()
   private tmpWarpDiff = new Vector3()
 
-  constructor() {
+  constructor(inputSysSvc: InputSystemService) {
+    this.inputSysSvc = inputSysSvc
     this.entity = new Object3D()
     this.entity.rotation.order = 'YXZ'
     this.avatar = new Group()

@@ -30,6 +30,7 @@ import type {PropCtl} from './build.service'
 import type {PressedKey} from './inputsystem.service'
 import {environment} from '../../environments/environment'
 import {PropAnimationService} from '../animation/prop-animation.service'
+import {UserService} from '../user/user.service'
 import {DEG} from '../utils/constants'
 import {
   disposeGroupGeometries,
@@ -82,8 +83,10 @@ export class EngineService {
   fps = signal(0)
   maxFps = signal(60)
   playerPosition = signal({x: 0, y: 0, z: 0})
+  tooltip = signal<{text: string; x: number; y: number} | null>(null)
 
   private readonly inputSysSvc = inject(InputSystemService)
+  private readonly userSvc = inject(UserService)
   private readonly audioSvc = inject(AudioService)
   private readonly propSvc = inject(PropService)
   private readonly buildSvc = inject(BuildService)
@@ -108,8 +111,8 @@ export class EngineService {
   private lodCamera: PerspectiveCamera
   private scene: Scene
   private hoveredObject: Group
-  private player = new Player()
-  private remoteUsers = new RemoteUsers()
+  private player = new Player(this.inputSysSvc)
+  private remoteUsers = new RemoteUsers(this.userSvc)
 
   private frameId: number = null
   private subscriptions = new Subscription()
@@ -136,7 +139,6 @@ export class EngineService {
   private mouseIdle = 0
   private pointerDirty = true
   private lastPointedProp: Group | null = null
-  private labelDesc: HTMLDivElement | undefined
 
   private chunkTile: [number, number] = [0, 0]
 
@@ -211,12 +213,10 @@ export class EngineService {
 
   createScene(
     canvas: ElementRef<HTMLCanvasElement>,
-    labelZone: ElementRef<HTMLDivElement>,
-    labelDesc: ElementRef<HTMLDivElement>
+    labelZone: ElementRef<HTMLDivElement>
   ): void {
     this.canvas = canvas.nativeElement
-    this.labelDesc = labelDesc.nativeElement
-    this.labelDesc.innerHTML = ''
+    this.tooltip.set(null)
 
     Cache.enabled = true
     this.renderer = new WebGLRenderer({
@@ -541,7 +541,7 @@ export class EngineService {
       this.inputSysSvc.keyDownEvent.subscribe((k) => {
         // reset tooltip
         this.mouseIdle = 0
-        this.labelDesc.style.display = 'none'
+        this.tooltip.set(null)
         this.hoveredObject = null
         if (this.buildSvc.buildMode()) {
           const ctl =
@@ -594,20 +594,16 @@ export class EngineService {
         const prop = this.lastPointedProp
         if (this.mouseIdle >= 10) {
           if (prop !== this.hoveredObject) {
-            this.labelDesc.style.display = 'none'
             this.hoveredObject = prop
-            if (prop?.userData?.desc) {
-              this.labelDesc.style.display = 'block'
-              this.labelDesc.innerHTML = prop.userData.desc.replace(
-                // eslint-disable-next-line no-control-regex
-                /[\u0000-\u002F\u003A-\u0040\u005B-\u0060\u007B-\u00FF]/g,
-                (c: string) => '&#' + `000${c.charCodeAt(0)}`.slice(-4) + ';'
-              )
-              this.labelDesc.style.left =
-                ((this.mouse.x + 1) / 2) * globalThis.innerWidth + 'px'
-              this.labelDesc.style.top =
-                (-(this.mouse.y - 1) / 2) * globalThis.innerHeight + 'px'
-            }
+            this.tooltip.set(
+              prop?.userData?.desc
+                ? {
+                    text: prop.userData.desc,
+                    x: ((this.mouse.x + 1) / 2) * globalThis.innerWidth,
+                    y: (-(this.mouse.y - 1) / 2) * globalThis.innerHeight
+                  }
+                : null
+            )
           }
           this.mouseIdle = 5
         }

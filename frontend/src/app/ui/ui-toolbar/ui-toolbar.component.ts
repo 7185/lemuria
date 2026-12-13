@@ -102,7 +102,7 @@ export class UiToolbarComponent {
     return {world: h?.world ?? null, position: h?.position ?? null, isNew: true}
   })
   teleports = computed(() => this.settings.select('teleports')() ?? [])
-  userId = signal('')
+  userId = computed(() => this.authSvc.getLogged()().id)
   strPos = signal(posToString({x: 0, y: 0, z: 0}))
   strAlt = signal(altToString({x: 0, y: 0, z: 0}))
   strFps = '0 FPS 0 draws'
@@ -124,28 +124,6 @@ export class UiToolbarComponent {
   private readonly settings = inject(SettingsService)
 
   constructor() {
-    toObservable(this.userSvc.userList).subscribe((list) => {
-      this.worldSvc.worldList().forEach((w) => (w.users = 0))
-      list.forEach((u) => {
-        const world = this.worldSvc.worldList().find((w) => u.world === w.id)
-        if (world) {
-          world.users++
-        }
-      })
-    })
-    toObservable(this.authSvc.getLogged()).subscribe((u) => {
-      this.userId.set(u.id)
-      if (!u.id) return
-      this.worldSvc
-        .getWorlds()
-        .subscribe((w: {id: number; name: string; users: number}[]) => {
-          this.worldSvc.worldList.set(w)
-          const home = this.home()
-          if (home.world || home.position) {
-            this.teleportSvc.teleport.set({...home})
-          }
-        })
-    })
     toObservable(this.engineSvc.compassSignal)
       .pipe(
         throttleTime(100),
@@ -191,11 +169,7 @@ export class UiToolbarComponent {
   }
 
   changeAvatar(avatarId: number) {
-    if (avatarId >= this.worldSvc.avatarList.length) {
-      avatarId = 0
-    }
-    this.socket.sendMessage({type: 'avatar', data: avatarId})
-    this.worldSvc.ownAvatar.set(avatarId)
+    this.worldSvc.changeAvatar(avatarId)
   }
 
   teleportWorld(world: string, entry = null) {
@@ -254,9 +228,7 @@ export class UiToolbarComponent {
   }
 
   joinUser(userId: string) {
-    const user = this.userSvc.getUser(userId)
-    this.engineSvc.setPlayerPos({x: user.x, y: user.y, z: user.z})
-    this.engineSvc.updateBoundingBox()
+    this.worldSvc.joinUser(userId)
   }
 
   compassClick(north: boolean) {

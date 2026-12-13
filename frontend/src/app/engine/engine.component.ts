@@ -20,9 +20,8 @@ export class EngineComponent implements OnInit {
   rendererCanvas =
     viewChild.required<ElementRef<HTMLCanvasElement>>('rendererCanvas')
   labelZone = viewChild.required<ElementRef<HTMLDivElement>>('labelZone')
-  labelDesc = viewChild.required<ElementRef<HTMLDivElement>>('labelDesc')
 
-  private readonly engineSvc = inject(EngineService)
+  protected readonly engineSvc = inject(EngineService)
   private readonly socket = inject(SocketService)
   private readonly world = inject(WorldService)
   private readonly destroyRef = inject(DestroyRef)
@@ -37,11 +36,7 @@ export class EngineComponent implements OnInit {
   }
 
   ngOnInit() {
-    this.engineSvc.createScene(
-      this.rendererCanvas(),
-      this.labelZone(),
-      this.labelDesc()
-    )
+    this.engineSvc.createScene(this.rendererCanvas(), this.labelZone())
     this.world.initWorld()
     this.engineSvc.animate()
   }

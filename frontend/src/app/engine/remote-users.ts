@@ -1,23 +1,26 @@
 import type {PerspectiveCamera} from 'three'
-import {inject} from '@angular/core'
 import {Group, Scene, Vector3} from 'three'
 import {
   CSS2DObject,
   CSS2DRenderer
 } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
 import type {AvatarAnimationPlayer} from '../animation/avatar-animation.player'
-import {UserService} from '../user/user.service'
+import type {UserService} from '../user/user.service'
 import {disposeGroupMaterials} from '../utils/three'
 import {shortestAngle} from '../utils/utils'
 
 export class RemoteUsers {
   readonly node = new Group()
 
-  private readonly userSvc = inject(UserService)
+  private readonly userSvc: UserService
   private labelRenderer: CSS2DRenderer
   private labelScene = new Scene()
   private userMap = new Map<string, {group: Group; label: CSS2DObject}>()
   private tmpPrevUserPos = new Vector3()
+
+  constructor(userSvc: UserService) {
+    this.userSvc = userSvc
+  }
 
   initLabels(labelZone: HTMLDivElement) {
     this.labelScene = new Scene()

@@ -1,7 +1,7 @@
 import type {Observable, Subscription} from 'rxjs'
 import type {Object3D, Vector3Like} from 'three'
 import {HttpClient} from '@angular/common/http'
-import {inject, Service, signal} from '@angular/core'
+import {computed, inject, Service, signal} from '@angular/core'
 import {toObservable} from '@angular/core/rxjs-interop'
 import {
   catchError,
@@ -75,7 +75,18 @@ export class WorldService {
   ownAvatar = signal<number | null>(null)
   gestures = signal<Map<string, string>>(new Map())
   worldId = signal(0)
-  worldList = signal<{id: number; name: string; users: number}[]>([])
+  private rawWorldList = signal<{id: number; name: string; users: number}[]>([])
+  worldList = computed(() => {
+    const counts = new Map<number, number>()
+    for (const u of this.userSvc.userList()) {
+      counts.set(u.world, (counts.get(u.world) ?? 0) + 1)
+    }
+    const hasUsers = counts.size > 0
+    return this.rawWorldList().map((w) => ({
+      ...w,
+      users: hasUsers ? (counts.get(w.id) ?? 0) : w.users
+    }))
+  })
 
   private readonly http = inject(HttpClient)
   private readonly engineSvc = inject(EngineService)
@@ -115,6 +126,23 @@ export class WorldService {
   private uAvatarListener: Subscription
 
   constructor() {
+    toObservable(this.authSvc.getLogged()).subscribe((u) => {
+      if (!u.id) {
+        return
+      }
+      this.getWorlds().subscribe((w) => {
+        this.rawWorldList.set(w)
+        const home = this.settings.get('home')
+        if (home?.world || home?.position) {
+          this.teleportSvc.teleport.set({
+            world: home.world,
+            position: home.position,
+            isNew: true
+          })
+        }
+      })
+    })
+
     toObservable(this.teleportSvc.teleport).subscribe(
       ({world, position, isNew, warp}) => {
         // No world joined yet
@@ -278,7 +306,24 @@ export class WorldService {
   }
 
   getWorlds() {
-    return this.http.get(`${environment.url.server}/world/`)
+    return this.http.get<{id: number; name: string; users: number}[]>(
+      `${environment.url.server}/world/`
+    )
+  }
+
+  changeAvatar(avatarId: number) {
+    const id = avatarId >= this.avatarList.length ? 0 : avatarId
+    this.socket.sendMessage({type: 'avatar', data: id})
+    this.ownAvatar.set(id)
+  }
+
+  joinUser(userId: string) {
+    const user = this.userSvc.getUser(userId)
+    if (!user.id) {
+      return
+    }
+    this.engineSvc.setPlayerPos({x: user.x, y: user.y, z: user.z})
+    this.engineSvc.updateBoundingBox()
   }
 
   initWorld() {

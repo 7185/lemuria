@@ -1,3 +1,7 @@
 <canvas #rendererCanvas id="render-canvas"></canvas>
 <div #labelZone id="label-zone"></div>
-<div #labelDesc id="label-desc"></div>
+@if (engineSvc.tooltip(); as tip) {
+  <div id="label-desc" [style.left.px]="tip.x" [style.top.px]="tip.y">
+    {{ tip.text }}
+  </div>
+}
