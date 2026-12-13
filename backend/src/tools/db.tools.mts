@@ -79,52 +79,69 @@ const worldAttr: Record<number, string> = {
   141: 'terrain.offset'
 }
 
-async function* loadPropdump(filePath: string): AsyncGenerator<any[]> {
-  const fileHandle = await fs.open(filePath, 'r')
-  const fileStream = fileHandle.createReadStream({encoding: 'latin1'})
-  const lines = readline.createInterface({
-    input: fileStream,
-    crlfDelay: Infinity
-  })
+const BATCH_SIZE = 500
 
-  for await (let line of lines) {
+async function* readLatin1Lines(filePath: string): AsyncGenerator<string> {
+  const fileHandle = await fs.open(filePath, 'r')
+  try {
+    const fileStream = fileHandle.createReadStream({encoding: 'latin1'})
+    const lines = readline.createInterface({
+      input: fileStream,
+      crlfDelay: Infinity
+    })
+    for await (const line of lines) {
+      yield line
+    }
+  } finally {
+    await fileHandle.close()
+  }
+}
+
+const findWorldByName = async (worldName: string) => {
+  const [foundWorld] = await db
+    .select()
+    .from(world)
+    .where(sql`LOWER(${world.name}) = ${worldName.toLowerCase()}`)
+    .limit(1)
+  return foundWorld
+}
+
+async function* loadPropdump(filePath: string): AsyncGenerator<any[]> {
+  for await (let line of readLatin1Lines(filePath)) {
     if (line.startsWith('propdump')) continue
 
     line = line.replace(/\x80\x7f/g, '\r\n').replace(/\x7f/g, '\n')
-    const parts = line
-      .split(' ')
-      .reduce<string[]>(
-        (acc, cur, idx) =>
-          idx < 12
-            ? [...acc, cur]
-            : [...acc.slice(0, -1), `${acc[acc.length - 1]} ${cur}`],
-        []
-      )
+    const parts: string[] = []
+    let pos = 0
+    for (let i = 0; i < 11; i++) {
+      const sep = line.indexOf(' ', pos)
+      if (sep === -1) break
+      parts.push(line.slice(pos, sep))
+      pos = sep + 1
+    }
 
-    if (parts.length < 12) continue
+    if (parts.length < 11) continue
 
-    const data = parts[11]
-    const objLen = parseInt(parts[8])
-    const descLen = parseInt(parts[9])
-    const actLen = parseInt(parts[10])
+    const data = line.slice(pos)
+    const objLen = parseInt(parts[8], 10)
+    const descLen = parseInt(parts[9], 10)
+    const actLen = parseInt(parts[10], 10)
 
     yield [
-      parseInt(parts[1]),
+      parseInt(parts[1], 10),
       data.slice(0, objLen),
-      parseInt(parts[2]),
-      parseInt(parts[3]),
-      parseInt(parts[4]),
-      parseInt(parts[6]),
-      parseInt(parts[5]),
-      parseInt(parts[7]),
+      parseInt(parts[2], 10),
+      parseInt(parts[3], 10),
+      parseInt(parts[4], 10),
+      parseInt(parts[6], 10),
+      parseInt(parts[5], 10),
+      parseInt(parts[7], 10),
       descLen > 0 ? data.slice(objLen, objLen + descLen) : null,
       actLen > 0
         ? data.slice(objLen + descLen, objLen + descLen + actLen)
         : null
     ]
   }
-
-  await fileHandle.close()
 }
 
 const parseAtdump = async (attrFile: string): Promise<any> => {
@@ -160,21 +177,13 @@ const parseAtdump = async (attrFile: string): Promise<any> => {
 }
 
 async function* loadAtdump(filePath: string): AsyncGenerator<[number, string]> {
-  const fileHandle = await fs.open(filePath, 'r')
-  const fileStream = fileHandle.createReadStream({encoding: 'latin1'})
-  const lines = readline.createInterface({
-    input: fileStream,
-    crlfDelay: Infinity
-  })
-  for await (const line of lines) {
+  for await (const line of readLatin1Lines(filePath)) {
     const sep = line.indexOf(' ')
     if (sep === -1) continue
     const key = line.slice(0, sep)
     if (key === 'atdump') continue
-    yield [parseInt(key), line.slice(sep + 1).trim()]
+    yield [parseInt(key, 10), line.slice(sep + 1).trim()]
   }
-
-  await fileHandle.close()
 }
 
 async function* loadElevdump(
@@ -182,41 +191,29 @@ async function* loadElevdump(
 ): AsyncGenerator<
   [number, number, number, number, number, number[], number[]]
 > {
-  const fileHandle = await fs.open(filePath, 'r')
-  const fileStream = fileHandle.createReadStream({encoding: 'latin1'})
-  const lines = readline.createInterface({
-    input: fileStream,
-    crlfDelay: Infinity
-  })
-  for await (const line of lines) {
+  for await (const line of readLatin1Lines(filePath)) {
     const trimmed = line.trim()
     if (!trimmed) continue
     const parts = trimmed.split(/\s+/)
     if (parts[0] === 'elevdump' || parts.length < 7) continue
+    const texCount = parseInt(parts[5], 10)
     yield [
-      parseInt(parts[0]),
-      parseInt(parts[1]),
-      parseInt(parts[2]),
-      parseInt(parts[3]),
-      parseInt(parts[4]),
-      parts.slice(7, 7 + parseInt(parts[5])).map(Number),
-      parts.slice(7 + parseInt(parts[5])).map(Number)
+      parseInt(parts[0], 10),
+      parseInt(parts[1], 10),
+      parseInt(parts[2], 10),
+      parseInt(parts[3], 10),
+      parseInt(parts[4], 10),
+      parts.slice(7, 7 + texCount).map(Number),
+      parts.slice(7 + texCount).map(Number)
     ]
   }
-
-  await fileHandle.close()
 }
 
 const saveElevdump = async (worldName: string, file: string): Promise<void> => {
   const fileHandle = await fs.open(file, 'w')
   await fileHandle.write('elevdump version 1\r\n')
 
-  const [foundWorld] = await db
-    .select()
-    .from(world)
-    .where(sql`LOWER(${world.name}) = ${worldName.toLowerCase()}`)
-    .limit(1)
-
+  const foundWorld = await findWorldByName(worldName)
   if (!foundWorld) {
     console.log('World not found')
     await fileHandle.close()
@@ -240,12 +237,7 @@ const savePropdump = async (worldName: string, file: string): Promise<void> => {
   const fileHandle = await fs.open(file, 'w')
   await fileHandle.write('propdump version 3\r\n')
 
-  const [foundWorld] = await db
-    .select()
-    .from(world)
-    .where(sql`LOWER(${world.name}) = ${worldName.toLowerCase()}`)
-    .limit(1)
-
+  const foundWorld = await findWorldByName(worldName)
   if (!foundWorld) {
     console.log('World not found')
     await fileHandle.close()
@@ -279,12 +271,7 @@ const savePropdump = async (worldName: string, file: string): Promise<void> => {
 }
 
 const saveAtdump = async (worldName: string, file: string): Promise<void> => {
-  const [foundWorld] = await db
-    .select()
-    .from(world)
-    .where(sql`LOWER(${world.name}) = ${worldName.toLowerCase()}`)
-    .limit(1)
-
+  const foundWorld = await findWorldByName(worldName)
   if (!foundWorld) {
     console.log('World not found')
     return
@@ -328,12 +315,7 @@ export const importWorld = async (
 
   const attrDict = await parseAtdump(`${path}/at${worldName}.txt`)
 
-  let [foundWorld] = await db
-    .select()
-    .from(world)
-    .where(sql`LOWER(${world.name}) = ${attrDict.name.toLowerCase()}`)
-    .limit(1)
-
+  let foundWorld = await findWorldByName(attrDict.name)
   if (foundWorld) {
     ;[foundWorld] = await db
       .update(world)
@@ -351,7 +333,7 @@ export const importWorld = async (
   for await (const e of loadElevdump(`${path}/elev${worldName}.txt`)) {
     elevRows.push({
       wid: foundWorld.id,
-      page_x: e[0] as number,
+      page_x: e[0],
       page_z: e[1],
       node_x: e[2],
       node_z: e[3],
@@ -383,12 +365,16 @@ export const importWorld = async (
     tx.delete(prop).where(eq(prop.wid, foundWorld.id)).run()
     tx.delete(elev).where(eq(elev.wid, foundWorld.id)).run()
 
-    for (const row of elevRows) {
-      tx.insert(elev).values(row).run()
+    for (let i = 0; i < elevRows.length; i += BATCH_SIZE) {
+      tx.insert(elev)
+        .values(elevRows.slice(i, i + BATCH_SIZE))
+        .run()
     }
 
-    for (const row of propRows) {
-      tx.insert(prop).values(row).run()
+    for (let i = 0; i < propRows.length; i += BATCH_SIZE) {
+      tx.insert(prop)
+        .values(propRows.slice(i, i + BATCH_SIZE))
+        .run()
     }
   })
 }

@@ -35,8 +35,8 @@ export class World {
       layer3?: CloudLayer
     }
   }
-  entry?: string = '0N 0W'
-  gravity?: number = 1
+  entry?: string
+  gravity?: number
   light?: {
     fog?: {
       color?: number[]

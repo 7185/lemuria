@@ -57,13 +57,16 @@ describe(WorldController.name, () => {
       }
     }
     const mockUser = {
-      authorizedUsers: new Set([
-        new User({
-          id: 'dummy',
-          name: 'alice',
-          world: 1,
-          connected: true
-        })
+      authorizedUsers: new Map([
+        [
+          'dummy',
+          new User({
+            id: 'dummy',
+            name: 'alice',
+            world: 1,
+            connected: true
+          })
+        ]
       ]),
       getUserFromAccessCookie: () => new User({id: 'dummy'}),
       broadcastUserlist: () => Promise.resolve()

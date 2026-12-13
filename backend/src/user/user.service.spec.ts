@@ -52,7 +52,7 @@ describe(UserService.name, () => {
     expect(hbSub.closed).toBe(true)
     expect(alice.websocket).toBeNull()
     expect(aliceSocket.close).toHaveBeenCalled()
-    expect(service.authorizedUsers.has(alice)).toBe(false)
+    expect(service.authorizedUsers.has(alice.id ?? '')).toBe(false)
     expect(bobSocket.send).toHaveBeenCalledWith(
       JSON.stringify({type: 'part', data: alice.id}),
       expect.any(Function)
@@ -104,7 +104,7 @@ describe(UserService.name, () => {
 
     service.login('newcomer')
 
-    expect(service.authorizedUsers.has(staleUser)).toBe(false)
-    expect(service.authorizedUsers.has(activeUser)).toBe(true)
+    expect(service.authorizedUsers.has(staleUser.id ?? '')).toBe(false)
+    expect(service.authorizedUsers.has(activeUser.id ?? '')).toBe(true)
   })
 })

@@ -103,31 +103,23 @@ export class WsGateway
   }
 
   handleDisconnect(client: WebSocket) {
-    for (const user of this.userSvc.authorizedUsers) {
-      if (user.websocket === client) {
-        user.websocket = null
-        user.positionTimer?.unsubscribe()
-        user.heartbeat?.unsubscribe()
-        user.positionTimer = undefined
-        user.heartbeat = undefined
-        user.connected = false
-        user.lastSeen = Date.now()
-        this.userSvc.broadcast({
-          type: 'part',
-          data: user.id
-        })
-        this.userSvc.broadcastUserlist()
-        break
+    for (const user of this.userSvc.authorizedUsers.values()) {
+      if (user.websocket !== client) {
+        continue
       }
+      user.websocket = null
+      user.clearTimers()
+      user.connected = false
+      user.lastSeen = Date.now()
+      this.userSvc.broadcast({type: 'part', data: user.id})
+      this.userSvc.broadcastUserlist()
+      break
     }
   }
 
   onModuleDestroy() {
-    for (const user of this.userSvc.authorizedUsers) {
-      user.positionTimer?.unsubscribe()
-      user.heartbeat?.unsubscribe()
-      user.positionTimer = undefined
-      user.heartbeat = undefined
+    for (const user of this.userSvc.authorizedUsers.values()) {
+      user.clearTimers()
     }
   }
 

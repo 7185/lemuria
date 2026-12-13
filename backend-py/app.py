@@ -14,7 +14,7 @@ from auth.api import api_auth
 from db import db
 from health.api import api_health
 from proxy.api import api_proxy
-from user.model import authorized_users, broadcast, broadcast_userlist
+from user.model import User, authorized_users, broadcast, broadcast_userlist
 from world.api import api_world
 from utils.ws import sending, receiving
 from utils.orjson import OrJSONProvider
@@ -68,7 +68,7 @@ async def wsocket():
         await websocket.close(code=1008, reason='Invalid JWT type')
         return
 
-    user = next((user for user in authorized_users if user.auth_id == data['identity']), None)
+    user = User.get(data['identity'])
     if user is None:
         await websocket.close(code=1008, reason='Unknown user')
         return
@@ -85,13 +85,10 @@ async def wsocket():
     producer = asyncio.create_task(sending(user, current_ws, was_connected))
     consumer = asyncio.create_task(receiving(user, current_ws))
     try:
-        done, pending = await asyncio.wait(
+        done, _ = await asyncio.wait(
             {producer, consumer},
             return_when=asyncio.FIRST_COMPLETED
         )
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*pending, return_exceptions=True)
         for task in done:
             if not task.cancelled() and (exc := task.exception()):
                 app.logger.warning('WebSocket error for user %s: %s', user.auth_id, exc)
@@ -123,7 +120,7 @@ app.register_blueprint(api_proxy)
 
 @app.after_serving
 async def shutdown():
-    for user in list(authorized_users):
+    for user in list(authorized_users.values()):
         await user.stop_timer()
     await db.close()
 

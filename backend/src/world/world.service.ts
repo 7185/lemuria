@@ -13,7 +13,7 @@ export class WorldService {
   ) {}
 
   async getList() {
-    return await this.db.db.select().from(world)
+    return await this.db.db.select({id: world.id, name: world.name}).from(world)
   }
 
   async getWorld(id: number) {
@@ -56,10 +56,10 @@ export class WorldService {
     }
 
     const cacheKey = `P-${wid}-${minX}-${maxX}-${minZ}-${maxZ}`
-    let props = await this.cache.get(cacheKey)
+    let props = await this.cache.get<unknown[][]>(cacheKey)
 
     if (props == null) {
-      props = await this.db.db
+      const rows = await this.db.db
         .select({
           id: prop.id,
           date: prop.date,
@@ -75,6 +75,19 @@ export class WorldService {
         })
         .from(prop)
         .where(and(...conditions))
+      props = rows.map((p) => [
+        p.id,
+        p.date,
+        p.name,
+        p.x,
+        p.y,
+        p.z,
+        p.pi,
+        p.ya,
+        p.ro,
+        p.desc,
+        p.act
+      ])
       await this.cache.set(cacheKey, props)
     }
     return props

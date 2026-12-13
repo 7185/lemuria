@@ -41,22 +41,12 @@ export class AuthController {
     res.cookie(
       config.cookie.accessName,
       this.authService.signAccessToken(user.id),
-      {
-        httpOnly: true,
-        secure: config.cookie.secure,
-        sameSite: config.cookie.sameSite,
-        path: config.cookie.accessPath
-      }
+      this.cookieOptions(config.cookie.accessPath)
     )
     res.cookie(
       config.cookie.refreshName,
       this.authService.signRefreshToken(user.id),
-      {
-        httpOnly: true,
-        secure: config.cookie.secure,
-        sameSite: config.cookie.sameSite,
-        path: config.cookie.refreshPath
-      }
+      this.cookieOptions(config.cookie.refreshPath)
     )
     return user
   }
@@ -68,18 +58,14 @@ export class AuthController {
     @Res({passthrough: true}) res: NodeResponse
   ) {
     const user = this.authService.getUserFromAccessCookie(cookie)
-    res.clearCookie(config.cookie.accessName, {
-      httpOnly: true,
-      secure: config.cookie.secure,
-      sameSite: config.cookie.sameSite,
-      path: config.cookie.accessPath
-    })
-    res.clearCookie(config.cookie.refreshName, {
-      httpOnly: true,
-      secure: config.cookie.secure,
-      sameSite: config.cookie.sameSite,
-      path: config.cookie.refreshPath
-    })
+    res.clearCookie(
+      config.cookie.accessName,
+      this.cookieOptions(config.cookie.accessPath)
+    )
+    res.clearCookie(
+      config.cookie.refreshName,
+      this.cookieOptions(config.cookie.refreshPath)
+    )
     return this.userService.logout(user.id)
   }
 
@@ -93,13 +79,17 @@ export class AuthController {
     res.cookie(
       config.cookie.accessName,
       this.authService.signAccessToken(user.id),
-      {
-        httpOnly: true,
-        secure: config.cookie.secure,
-        sameSite: config.cookie.sameSite,
-        path: config.cookie.accessPath
-      }
+      this.cookieOptions(config.cookie.accessPath)
     )
     return {id: user.id, name: user.name}
+  }
+
+  private cookieOptions(path: string) {
+    return {
+      httpOnly: true,
+      secure: config.cookie.secure,
+      sameSite: config.cookie.sameSite,
+      path
+    }
   }
 }

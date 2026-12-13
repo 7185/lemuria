@@ -101,11 +101,10 @@ class Bot extends User {
     this.cookiejar = {}
   }
 
-  log(txt: string): void {
-    if (!this.loggingEnabled) {
-      return
+  log(...args: unknown[]): void {
+    if (this.loggingEnabled) {
+      console.log(...args)
     }
-    console.log(txt)
   }
 
   async _callback(name: string, ...parameters: unknown[]): Promise<void> {
@@ -116,15 +115,11 @@ class Bot extends User {
       if (DEBUG) {
         this.log(`calling ${name}() on instance ${inst.name}`)
       }
-      if (f) {
-        await f.apply(inst, parameters)
-      }
+      await f.apply(inst, parameters)
     }
   }
 
   async _processMsg(msg: BotMessage): Promise<void> {
-    this.log(`> ${JSON.stringify(msg)}`)
-
     if (!msg.type) {
       this.log('* unknown message')
       return
@@ -190,8 +185,9 @@ class Bot extends User {
 
   async send(msg: unknown): Promise<void> {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(msg))
-      this.log(`< ${JSON.stringify(msg)}`)
+      const payload = JSON.stringify(msg)
+      this.ws.send(payload)
+      this.log('<', payload)
     } else {
       this.log('* WebSocket not initialized or not open')
     }
@@ -244,15 +240,15 @@ class Bot extends User {
     }
   }
 
+  private cookieHeader(): Record<string, string> {
+    return {Cookie: `${AUTH_COOKIE}=${this.cookiejar[AUTH_COOKIE]}`}
+  }
+
   async getWorldList(): Promise<void> {
     try {
       const response: AxiosResponse<WorldData[]> = await axios.get(
         `${this.webUrl}/world/`,
-        {
-          headers: {
-            Cookie: `${AUTH_COOKIE}=${this.cookiejar[AUTH_COOKIE]}`
-          }
-        }
+        {headers: this.cookieHeader()}
       )
       this.worldlist = Object.fromEntries(
         response.data.map((w) => [w.id, {name: w.name, users: w.users}])
@@ -266,11 +262,7 @@ class Bot extends User {
     try {
       const response: AxiosResponse<{id: number}> = await axios.get(
         `${this.webUrl}/world/${worldId}`,
-        {
-          headers: {
-            Cookie: `${AUTH_COOKIE}=${this.cookiejar[AUTH_COOKIE]}`
-          }
-        }
+        {headers: this.cookieHeader()}
       )
       this.world = response.data.id
     } catch (error) {
@@ -285,11 +277,7 @@ class Bot extends User {
     }
     await this.getWorldList()
 
-    this.ws = new WebSocket(this.wsUrl, {
-      headers: {
-        Cookie: `${AUTH_COOKIE}=${this.cookiejar[AUTH_COOKIE]}`
-      }
-    })
+    this.ws = new WebSocket(this.wsUrl, {headers: this.cookieHeader()})
 
     this.ws.on('open', async () => {
       try {
@@ -303,8 +291,9 @@ class Bot extends User {
 
     this.ws.on('message', async (data: WebSocket.Data) => {
       try {
-        const msg = JSON.parse(data.toString())
-        await this._processMsg(msg)
+        const raw = data.toString()
+        this.log('>', raw)
+        await this._processMsg(JSON.parse(raw))
       } catch (error) {
         console.error('Error handling WebSocket message:', error)
       }

@@ -46,21 +46,21 @@ export class AuthService {
     expectedType: 'access' | 'refresh'
   ) {
     const authCookie = regex.exec(cookie)
-    if (authCookie) {
-      try {
-        const payload = this.jwtService.verify(authCookie[1])
-        if (payload['type'] !== expectedType) {
-          return new User()
-        }
-        const user = this.userService.getUser(payload['id'])
-        if (user.id != null) {
-          user.lastSeen = Date.now()
-        }
-        return user
-      } catch (_) {
+    if (!authCookie) {
+      return new User()
+    }
+    try {
+      const payload = this.jwtService.verify(authCookie[1])
+      if (payload['type'] !== expectedType) {
         return new User()
       }
+      const user = this.userService.getUser(payload['id'])
+      if (user.id != null) {
+        user.lastSeen = Date.now()
+      }
+      return user
+    } catch (_) {
+      return new User()
     }
-    return new User()
   }
 }

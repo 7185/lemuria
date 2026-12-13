@@ -34,7 +34,7 @@ describe(WsGateway.name, () => {
     getUserFromAccessCookie: ReturnType<typeof vi.fn>
   }
   let mockUserService: {
-    authorizedUsers: Set<User>
+    authorizedUsers: Map<string, User>
     broadcast: ReturnType<typeof vi.fn>
     broadcastUserlist: ReturnType<typeof vi.fn>
     sendPosition: ReturnType<typeof vi.fn>
@@ -51,7 +51,7 @@ describe(WsGateway.name, () => {
       )
     }
     mockUserService = {
-      authorizedUsers: new Set([validUser]),
+      authorizedUsers: new Map([['dummy', validUser]]),
       broadcast: vi.fn(),
       broadcastUserlist: vi.fn(),
       sendPosition: vi.fn()

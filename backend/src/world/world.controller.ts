@@ -21,15 +21,17 @@ export class WorldController {
 
   @Get('/')
   async worldList() {
-    return (await this.worldService.getList()).map((world: any) => {
-      return {
-        id: world.id,
-        name: world.name,
-        users: Array.from(this.userService.authorizedUsers).filter(
-          (user) => user.connected && user.world === world.id
-        ).length
+    const userCounts = new Map<number, number>()
+    for (const user of this.userService.authorizedUsers.values()) {
+      if (user.connected) {
+        userCounts.set(user.world, (userCounts.get(user.world) ?? 0) + 1)
       }
-    })
+    }
+    return (await this.worldService.getList()).map((world) => ({
+      id: world.id,
+      name: world.name,
+      users: userCounts.get(world.id) ?? 0
+    }))
   }
 
   @Get(':id')
@@ -58,33 +60,13 @@ export class WorldController {
     }
   ) {
     const worldId = this.parseWorldId(id)
-    const min_x =
-      query.min_x != null && /^-?[0-9]+$/.test(query.min_x)
-        ? parseInt(query.min_x)
-        : null
-    const max_x =
-      query.max_x != null && /^-?[0-9]+$/.test(query.max_x)
-        ? parseInt(query.max_x)
-        : null
-    const min_z =
-      query.min_z != null && /^-?[0-9]+$/.test(query.min_z)
-        ? parseInt(query.min_z)
-        : null
-    const max_z =
-      query.max_z != null && /^-?[0-9]+$/.test(query.max_z)
-        ? parseInt(query.max_z)
-        : null
-
-    const entries = (
-      (await this.worldService.getProps(
-        worldId,
-        min_x,
-        max_x,
-        min_z,
-        max_z
-      )) as unknown[]
-    ).map((e: any) => Object.values(e))
-
+    const entries = await this.worldService.getProps(
+      worldId,
+      this.parseIntParam(query.min_x),
+      this.parseIntParam(query.max_x),
+      this.parseIntParam(query.min_z),
+      this.parseIntParam(query.max_z)
+    )
     return {entries}
   }
 
@@ -98,16 +80,17 @@ export class WorldController {
     }
   ) {
     const worldId = this.parseWorldId(id)
-    const pageX =
-      query.page_x != null && /^-?[0-9]+$/.test(query.page_x)
-        ? parseInt(query.page_x)
-        : 0
-    const pageZ =
-      query.page_z != null && /^-?[0-9]+$/.test(query.page_z)
-        ? parseInt(query.page_z)
-        : 0
+    return await this.worldService.getTerrainPage(
+      worldId,
+      this.parseIntParam(query.page_x) ?? 0,
+      this.parseIntParam(query.page_z) ?? 0
+    )
+  }
 
-    return await this.worldService.getTerrainPage(worldId, pageX, pageZ)
+  private parseIntParam(value?: string): number | null {
+    return value != null && /^-?[0-9]+$/.test(value)
+      ? parseInt(value, 10)
+      : null
   }
 
   private parseWorldId(id: string): number {

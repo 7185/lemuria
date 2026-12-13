@@ -79,8 +79,8 @@ const ssrfLookup: LookupFunction = (hostname, options, callback) => {
   })
 }
 
-const safeHttpAgent = new HttpAgent({lookup: ssrfLookup})
-const safeHttpsAgent = new HttpsAgent({lookup: ssrfLookup})
+const safeHttpAgent = new HttpAgent({keepAlive: true, lookup: ssrfLookup})
+const safeHttpsAgent = new HttpsAgent({keepAlive: true, lookup: ssrfLookup})
 
 @Injectable()
 export class ProxyService {

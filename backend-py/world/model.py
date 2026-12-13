@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 """World module"""
 
+from collections import Counter
 from quart import json
 from db import db, db_required
 from user.model import authorized_users
@@ -140,11 +141,12 @@ class World:
     @db_required
     async def get_list(cls):
         worlds = await db.fetchall('SELECT id, name FROM world')
+        counts = Counter(u.world for u in authorized_users.values() if u.connected)
         return [
             {
                 'id': world['id'],
                 'name': world['name'],
-                'users': len([u for u in authorized_users if u.connected and u.world == world['id']])
+                'users': counts[world['id']]
             }
             for world in worlds
         ]

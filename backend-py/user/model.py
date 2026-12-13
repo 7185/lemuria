@@ -6,40 +6,47 @@ import time
 from quart import current_app
 from utils.timer import Timer
 
-authorized_users = set()
+authorized_users: dict[str, 'User'] = {}
 
 
 def purge_expired_sessions(max_age: float) -> None:
     cutoff = time.time() - max_age
-    for user in list(authorized_users):
+    for uid, user in list(authorized_users.items()):
         if not user.connected and user.last_seen < cutoff:
-            authorized_users.discard(user)
+            authorized_users.pop(uid, None)
+
 
 async def broadcast(message):
-    for user in [u for u in list(authorized_users) if u.connected]:
-        await user.queue.put(message)
+    for user in list(authorized_users.values()):
+        if user.connected:
+            await user.queue.put(message)
+
 
 async def broadcast_world(world, message):
-    for user in [u for u in list(authorized_users) if u.connected and u.world == world]:
+    for user in list(authorized_users.values()):
+        if not user.connected or user.world != world:
+            continue
         if message['type'] == 'pos' and message['user'] == user.auth_id:
             continue
         await user.queue.put(message)
 
+
 async def broadcast_userlist():
-    await broadcast({'type': 'list',
-                     'data': [await u.to_dict() for u in [u for u in list(authorized_users) if u.connected]]})
+    await broadcast({
+        'type': 'list',
+        'data': [u.to_dict() for u in authorized_users.values() if u.connected]
+    })
 
 
 class User:
     """User class"""
     @staticmethod
     def get(uid):
-        return next((user for user in authorized_users if user.auth_id == uid), None)
+        return authorized_users.get(uid)
 
-    def __init__(self, auth_id):
+    def __init__(self, auth_id, name=None):
         self.auth_id = auth_id
-        self._resolved = False
-        self._name = None
+        self.name = name or f'Anonymous{auth_id}'
         self.queue = None
         self.connected = False
         self.websocket = None
@@ -52,22 +59,10 @@ class User:
         self.pos_timer = None
         self.last_seen = time.time()
 
-    async def _resolve(self):
-        if not self._resolved:
-            for user in authorized_users:
-                if user.auth_id == self.auth_id:
-                    self._name = user._name
-                    self._resolved = True
-
-    @property
-    async def name(self):
-        await self._resolve()
-        return self._name
-
-    async def to_dict(self):
+    def to_dict(self):
         return {
             'id': self.auth_id,
-            'name': await self.name,
+            'name': self.name,
             'avatar': self.avatar,
             'world': self.world,
             'state': self.state,
@@ -103,7 +98,7 @@ class User:
         if socket is not None:
             with contextlib.suppress(Exception):
                 await socket.close(code=1000)
-        authorized_users.discard(self)
+        authorized_users.pop(self.auth_id, None)
         if was_connected:
             await broadcast({'type': 'part', 'data': self.auth_id})
             await broadcast_userlist()

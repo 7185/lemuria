@@ -28,14 +28,13 @@ async def auth_login():
     raw_login = data.get('login') if isinstance(data, dict) else ''
     login = raw_login.strip()[:32] if isinstance(raw_login, str) else ''
     user_id = str(uuid.uuid4())[:8]
-    user = User(user_id)
-    user._name = login or f'Anonymous{user_id}'
+    user = User(user_id, login or f'Anonymous{user_id}')
     user.queue = asyncio.Queue()
-    authorized_users.add(user)
+    authorized_users[user_id] = user
     access_token = create_access_token(identity=user_id)
     refresh_token = create_refresh_token(identity=user_id)
 
-    resp = jsonify({'id': user_id, 'name': await user.name})
+    resp = jsonify({'id': user_id, 'name': user.name})
     set_access_cookies(resp, access_token)
     set_refresh_cookies(resp, refresh_token)
     return resp, 200
@@ -61,7 +60,7 @@ async def auth_session():
     """User session"""
     if curr_user := User.get(get_jwt_identity()):
         curr_user.last_seen = time.time()
-        return {'id': curr_user.auth_id, 'name': await curr_user.name}, 200
+        return {'id': curr_user.auth_id, 'name': curr_user.name}, 200
     return {}, 401
 
 @api_auth.post("/renew")
@@ -71,7 +70,7 @@ async def auth_renew():
     if curr_user := User.get(get_jwt_identity()):
         curr_user.last_seen = time.time()
         access_token = create_access_token(identity=curr_user.auth_id)
-        resp = jsonify({'id': curr_user.auth_id, 'name': await curr_user.name})
+        resp = jsonify({'id': curr_user.auth_id, 'name': curr_user.name})
         set_access_cookies(resp, access_token)
         return resp, 200
     return {}, 401

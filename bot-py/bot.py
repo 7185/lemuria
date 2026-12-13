@@ -52,23 +52,20 @@ class Bot(User):
         self.worldlist = {}
         self.cookiejar = {}
 
-    def log(self, txt: str) -> None:
+    def log(self, *args) -> None:
         if self.logging_enabled:
-            print(txt)
+            print(*args)
 
     async def _callback(self, name: str, *parameters) -> None:
         for inst in [self] + list(self.handlers.values()):
             f = getattr(inst, name, None)
-            if not hasattr(f, '__call__'):
+            if not callable(f):
                 continue
             if DEBUG:
                 self.log('calling %s() on instance %r' % (name, inst))
-            if f is not None:
-                await f(*parameters)
+            await f(*parameters)
 
     async def _process_msg(self, msg: dict) -> None:
-        self.log(f"> {msg}")
-
         # Return early if the message doesn't have a 'type' field
         if 'type' not in msg:
             self.log("* unknown message")
@@ -122,8 +119,9 @@ class Bot(User):
 
     async def send(self, msg: dict) -> None:
         if self.ws is not None:
-            await self.ws.send(json.dumps(msg))
-            self.log(f'< {msg}')
+            payload = json.dumps(msg)
+            await self.ws.send(payload)
+            self.log('<', payload)
         else:
             self.log('* Websocket not initialized')
 
@@ -149,8 +147,8 @@ class Bot(User):
         try:
             async for message_raw in websocket:
                 try:
-                    msg = json.loads(message_raw)
-                    await self._process_msg(msg)
+                    self.log('>', message_raw)
+                    await self._process_msg(json.loads(message_raw))
                 except Exception as err:
                     print(f'Error handling WebSocket message: {err}')
         except websockets.exceptions.ConnectionClosed:
@@ -158,8 +156,10 @@ class Bot(User):
 
     async def login(self) -> None:
         async with httpx.AsyncClient() as client:
-            rlogin = await client.post(f'{self.web_url}/auth/',
-                                 json={'login': self.name, 'password': 'password'})
+            rlogin = await client.post(
+                f'{self.web_url}/auth/',
+                json={'login': self.name, 'password': 'password'}
+            )
             rlogin.raise_for_status()
             self.cookiejar = {
                 AUTH_COOKIE: get_cookie_from_response(rlogin, AUTH_COOKIE)
@@ -167,14 +167,18 @@ class Bot(User):
 
     async def get_world_list(self) -> None:
         async with httpx.AsyncClient() as client:
-            r_world_list = await client.get(f'{self.web_url}/world/', cookies=self.cookiejar)
+            r_world_list = await client.get(
+                f'{self.web_url}/world/', cookies=self.cookiejar
+            )
             self.worldlist.clear()
             for w in r_world_list.json():
                 self.worldlist[w['id']] = {'name': w['name'], 'users': w['users']}
 
     async def world_enter(self, world_id) -> None:
         async with httpx.AsyncClient() as client:
-            r_world = await client.get(f'{self.web_url}/world/{world_id}', cookies=self.cookiejar)
+            r_world = await client.get(
+                f'{self.web_url}/world/{world_id}', cookies=self.cookiejar
+            )
             self.world = r_world.json()['id']
 
     async def connect(self) -> None:

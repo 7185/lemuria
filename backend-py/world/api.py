@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """World API routes"""
 
-from quart import request, Blueprint, current_app
+from quart import request, Blueprint, current_app, g
 from quart_jwt_extended import get_jwt_identity, jwt_required
-from user.model import User, authorized_users
+from user.model import User
 from world.model import World
 
 api_world = Blueprint('api_world', __name__, url_prefix='/api/v1/world')
@@ -19,8 +19,10 @@ def _parse_int(value, default=None):
 @jwt_required
 async def before_request():
     """Before request"""
-    if User.get(get_jwt_identity()) is None:
+    user = User.get(get_jwt_identity())
+    if user is None:
         return {}, 401
+    g.user = user
 
 @api_world.get('/')
 async def world_list():
@@ -30,15 +32,11 @@ async def world_list():
 @api_world.get('/<int:world_id>')
 async def world_get(world_id):
     """World fetching"""
-    if curr_user := next(
-        (user for user in authorized_users if user.auth_id == get_jwt_identity()),
-    None):
-        world = await World(world_id).to_dict()
-        if world['name'] is None:
-            return world, 404
-        await curr_user.set_world(world_id)
-        return world, 200
-    return {}, 401
+    world = await World(world_id).to_dict()
+    if world['name'] is None:
+        return world, 404
+    await g.user.set_world(world_id)
+    return world, 200
 
 @api_world.get('/<int:world_id>/props')
 async def world_props_get(world_id):

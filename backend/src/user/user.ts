@@ -31,6 +31,13 @@ export class User {
     Object.assign(this, params)
   }
 
+  clearTimers() {
+    this.positionTimer?.unsubscribe()
+    this.heartbeat?.unsubscribe()
+    this.positionTimer = undefined
+    this.heartbeat = undefined
+  }
+
   toDict() {
     return {
       id: this.id,
