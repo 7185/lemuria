@@ -129,7 +129,7 @@ export class AvatarAnimationPlayer {
         this.currentGesture = null
         return true
       }
-    } else if (newState.name !== this.currentState.name) {
+    } else if (!newGesture && newState.name !== this.currentState.name) {
       // Check for state change, compute transition if need be (but only if we're not in the middle of a gesture)
       const newFrame = this.makeNullFrame()
       const newSequence = this.findBestAnimation(animationList)[0]
@@ -150,9 +150,8 @@ export class AvatarAnimationPlayer {
 
     if (!newGesture) {
       this.currentGesture = null
+      this.currentState = newState
     }
-
-    this.currentState = newState
 
     // If we're in a transition: keep playing it instead of the animation from current state or gesture
     if (this.currentTransition) {

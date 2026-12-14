@@ -25,7 +25,7 @@ import {environment} from '../../environments/environment'
 import {BuildService} from '../engine/build.service'
 import {EngineService} from '../engine/engine.service'
 import {SettingsService} from '../settings/settings.service'
-import {TERRAIN_HOLE_FLAG, TERRAIN_PAGE_SIZE} from '../utils/constants'
+import {COLORS, TERRAIN_HOLE_FLAG, TERRAIN_PAGE_SIZE} from '../utils/constants'
 import {disposeMaterial} from '../utils/three'
 import {rgbToHex} from '../utils/utils'
 import {LightingService} from './lighting.service'
@@ -47,6 +47,27 @@ export interface TerrainData {
   offset: number
 }
 
+export interface WaterState {
+  enabled: boolean
+  color: number
+  offset: number
+  opacity: number
+  textureBottom: string
+  textureTop: string
+  underView: number
+}
+
+const defaultTerrainState: TerrainData = {enabled: false, offset: 0}
+const defaultWaterState: WaterState = {
+  enabled: false,
+  color: COLORS.cyan,
+  offset: 0,
+  opacity: 128,
+  textureBottom: '',
+  textureTop: '',
+  underView: 120
+}
+
 interface CopiedCell {
   height: number
   texture: number
@@ -56,9 +77,11 @@ interface CopiedCell {
 
 @Service()
 export class TerrainService {
-  terrain: Group | null = null
-  water: Group | null = null
+  readonly terrainState = signal<TerrainData>({...defaultTerrainState})
+  readonly waterState = signal<WaterState>({...defaultWaterState})
   hasCopiedCell = signal(false)
+  private terrain: Group | null = null
+  private water: Group | null = null
   private readonly worldApi = inject(WorldApiService)
   private readonly buildSvc = inject(BuildService)
   private readonly engineSvc = inject(EngineService)
@@ -125,6 +148,7 @@ export class TerrainService {
       this.lastPageKey = ''
     }
     if (!water?.enabled) {
+      this.waterState.set({...defaultWaterState})
       this.lightingSvc.waterFog.update((f) => ({...f, enabled: false}))
       return
     }
@@ -134,6 +158,7 @@ export class TerrainService {
       ...((water.color || [0, 255, 255]) as [number, number, number])
     )
     const opacity = water.opacity ?? 128
+    const underView = water.under_view ?? 120
 
     if (this.water == null) {
       this.water = new Group()
@@ -165,16 +190,19 @@ export class TerrainService {
       this.engineSvc.addWorldObject(this.water)
     }
 
-    this.water.userData.under_view = water.under_view ?? 120
-    this.water.userData.color = color
-    this.water.userData.opacity = opacity
-    this.water.userData.texture_bottom = water.texture_bottom
-    this.water.userData.texture_top = water.texture_top
-
     if (water.offset != null && Number.isFinite(water.offset)) {
       this.water.position.setY(water.offset)
       this.water.updateMatrixWorld()
     }
+    this.waterState.set({
+      enabled: true,
+      color,
+      offset: this.water.position.y,
+      opacity,
+      textureBottom: water.texture_bottom || '',
+      textureTop: water.texture_top || '',
+      underView
+    })
     for (const mat of [
       ...this.waterTopMaterials,
       ...this.waterBottomMaterials
@@ -189,7 +217,7 @@ export class TerrainService {
     this.lightingSvc.waterFog.update((f) => ({
       ...f,
       color,
-      far: water.under_view ?? 120
+      far: underView
     }))
   }
 
@@ -199,6 +227,7 @@ export class TerrainService {
     }
     this.terrain.position.setY(offset)
     this.terrain.updateMatrixWorld()
+    this.terrainState.update((s) => ({...s, offset}))
   }
 
   private loadWaterTexture(
@@ -254,9 +283,12 @@ export class TerrainService {
     this.lastPageKey = ''
     if (!terrain?.enabled) {
       this.terrain = null
+      this.terrainState.set({...defaultTerrainState})
       return
     }
 
+    const offset = Number.isFinite(terrain.offset) ? terrain.offset : 0
+    this.terrainState.set({enabled: true, offset})
     const terrainGroup = new Group()
     terrainGroup.name = 'terrain'
     terrainGroup.userData.pageMap = new Map<string, Mesh>()
@@ -308,9 +340,7 @@ export class TerrainService {
         }
       }
 
-      if (terrain?.offset != null) {
-        this.terrain.position.setY(terrain.offset)
-      }
+      this.terrain.position.setY(this.terrainState().offset)
       this.engineSvc.addWorldObject(this.terrain)
       this.terrain.updateMatrixWorld()
     })

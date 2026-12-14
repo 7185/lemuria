@@ -16,7 +16,6 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import {provideTranslocoScope, TranslocoDirective} from '@jsverse/transloco'
 import {EngineService} from '../../engine/engine.service'
-import {COLORS} from '../../utils/constants'
 import {colorHexToStr, colorStrToHex, hexToRgb} from '../../utils/utils'
 import {LightingService} from '../../world/lighting.service'
 import {SkyService} from '../../world/sky.service'
@@ -59,9 +58,9 @@ export class UiWorldAttribsComponent {
   private readonly worldSvc = inject(WorldService)
 
   protected gravity = signal(this.engineSvc.gravity)
-  protected terrain = signal(this.terrainSvc.terrain != null)
+  protected terrain = signal(this.terrainSvc.terrainState().enabled)
   protected fog = signal(this.lightingSvc.worldFog().enabled)
-  protected terrainOffset = signal(this.terrainSvc.terrain?.position.y ?? 0)
+  protected terrainOffset = signal(this.terrainSvc.terrainState().offset)
   protected fogMin = signal(this.lightingSvc.worldFog().near)
   protected fogMax = signal(this.lightingSvc.worldFog().far)
   protected lightDirX = signal(this.lightingSvc.dirLightTarget[0] | 0)
@@ -70,23 +69,17 @@ export class UiWorldAttribsComponent {
   protected fogColor = signal(colorHexToStr(this.lightingSvc.worldFog().color))
   protected ambLight = signal(colorHexToStr(this.lightingSvc.ambLightColor))
   protected dirLight = signal(colorHexToStr(this.lightingSvc.dirLightColor))
-  protected water = signal(this.terrainSvc.water != null)
+  protected water = signal(this.terrainSvc.waterState().enabled)
   protected waterColor = signal(
-    colorHexToStr(this.terrainSvc.water?.userData?.color ?? COLORS.cyan)
+    colorHexToStr(this.terrainSvc.waterState().color)
   )
   protected waterTextureBottom = signal(
-    this.terrainSvc.water?.userData?.texture_bottom || ''
+    this.terrainSvc.waterState().textureBottom
   )
-  protected waterTextureTop = signal(
-    this.terrainSvc.water?.userData?.texture_top || ''
-  )
-  protected waterLevel = signal(this.terrainSvc.water?.position.y ?? 0)
-  protected waterOpacity = signal(
-    this.terrainSvc.water?.userData.opacity ?? 128
-  )
-  protected waterUnderView = signal(
-    this.terrainSvc.water?.userData?.under_view ?? 500
-  )
+  protected waterTextureTop = signal(this.terrainSvc.waterState().textureTop)
+  protected waterLevel = signal(this.terrainSvc.waterState().offset)
+  protected waterOpacity = signal(this.terrainSvc.waterState().opacity)
+  protected waterUnderView = signal(this.terrainSvc.waterState().underView)
 
   constructor() {
     effect(() => {
@@ -130,7 +123,7 @@ export class UiWorldAttribsComponent {
   }
 
   updateWater() {
-    const wasDisabled = this.terrainSvc.water == null
+    const wasDisabled = !this.terrainSvc.waterState().enabled
     this.terrainSvc.setWater({
       enabled: this.water(),
       color: hexToRgb(colorStrToHex(this.waterColor())),

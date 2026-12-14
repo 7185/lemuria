@@ -1,5 +1,5 @@
 import type {ActionTrigger, ParsedActionCommand} from '@lemuria/action-parser'
-import type {Observable} from 'rxjs'
+import type {Observable, Subscription} from 'rxjs'
 import type {
   LineBasicMaterial,
   Material,
@@ -7,30 +7,16 @@ import type {
   Object3D,
   Vector3
 } from 'three'
-import {HttpClient} from '@angular/common/http'
 import {inject, Service} from '@angular/core'
 import {
   cloneMaterialWithTexture,
   pictureTag as PICTURE_TAG,
   signTag as SIGN_TAG
 } from '@lemuria/rwx-loader'
-import {
-  catchError,
-  EMPTY,
-  forkJoin,
-  from,
-  interval,
-  mergeMap,
-  of,
-  Subject,
-  take,
-  tap
-} from 'rxjs'
+import {forkJoin, interval, of, Subject, take, tap} from 'rxjs'
 import {
   AdditiveBlending,
-  AudioLoader,
   Group,
-  ImageBitmapLoader,
   LineSegments,
   Mesh,
   RepeatWrapping,
@@ -39,17 +25,18 @@ import {
   SRGBColorSpace,
   Texture
 } from 'three'
-import {environment} from '../../environments/environment'
 import {AudioService} from '../engine/audio.service'
 import {TeleportService} from '../engine/teleport.service'
-import {SettingsService} from '../settings/settings.service'
 import {COLORS} from '../utils/constants'
 import {disposeMaterial, getObjectsByUserData} from '../utils/three'
 import {posToStringYaw, rgbToHex, stripExt} from '../utils/utils'
 import {WorkerService} from '../worker/worker.service'
+import {MediaProxyService} from './media-proxy.service'
 import {PropService} from './prop.service'
 
 const triggers: ActionTrigger[] = ['activate', 'adone', 'bump', 'create']
+const DUMMY_ANIMATIONS = new Set(['', '.', '#', '*'])
+const DEFAULT_ANIMATE_DELAY = 100
 const commandPriority: Partial<
   Record<ParsedActionCommand['commandType'], number>
 > = {
@@ -61,67 +48,46 @@ const commandPriority: Partial<
   sign: 3
 }
 
+type AnimateCommand = Extract<ParsedActionCommand, {commandType: 'animate'}>
+
+interface AnimateState {
+  animation: string
+  singleTexture: boolean
+  mask: boolean
+  tag?: string
+  frameDelay: number
+  frameList: number[]
+}
+
 @Service()
 export class PropActionService {
   propUpdated = new Subject<Group>()
-  private audioLoader = new AudioLoader()
-  private textureLoader = new ImageBitmapLoader().setOptions({
-    imageOrientation: 'flipY'
-  })
-  private remoteUrl = /.+\..+\/.+/
   private readonly teleportSvc = inject(TeleportService)
-  private readonly settings = inject(SettingsService)
   private readonly audioSvc = inject(AudioService)
   private readonly propSvc = inject(PropService)
-  private readonly http = inject(HttpClient)
+  private readonly mediaProxy = inject(MediaProxyService)
   private readonly workerSvc = inject(WorkerService)
-  private proxyPictureQueue = new Subject<{
-    prop: Group
-    remote: string
-    fallbackArchive: boolean
-  }>()
-  private archiveApiQueue = new Subject<{
-    prop: Group
-    url: string
-    type: 'picture' | 'noise' | 'sound'
-    volume?: number
-  }>()
-  private maxParallelApiCalls = 2
-
-  constructor() {
-    this.proxyPictureQueue
-      .asObservable()
-      .pipe(
-        mergeMap(
-          ({prop, remote, fallbackArchive}) =>
-            this.loadRemotePicture(prop, remote, fallbackArchive),
-          this.maxParallelApiCalls
-        )
-      )
-      .subscribe()
-
-    this.archiveApiQueue
-      .asObservable()
-      .pipe(
-        mergeMap(
-          (data) => this.archivedMedia(data).pipe(catchError(() => of())),
-          this.maxParallelApiCalls
-        )
-      )
-      .subscribe()
-  }
+  private readonly animateSubs = new Map<Group, Subscription>()
 
   /**
    * Called whenever the prop chunk is no longer visible
    * @param prop
    */
   hideProp(prop: Group) {
+    this.animateStop(prop)
     if (prop.userData.light != null) {
       delete prop.userData.light
     }
     if (prop.userData.name != null) {
       delete prop.userData.name
     }
+  }
+
+  stopAllAnimations() {
+    for (const sub of this.animateSubs.values()) {
+      sub.unsubscribe()
+    }
+    this.animateSubs.clear()
   }
 
   /**
@@ -200,6 +166,8 @@ export class PropActionService {
       disposeMaterial(corona.material, true)
       delete prop.userData.coronaObj
     }
+    this.animateStop(prop)
+    delete prop.userData.animate
     delete prop.userData.animation
     delete prop.userData.corona
     delete prop.userData.light
@@ -268,13 +236,7 @@ export class PropActionService {
           const targetName =
             cmd.targetName === 'me' ? undefined : cmd.targetName
           this.applyToTargets(prop, targetName, (target) => {
-            target.userData.animate = {
-              ...cmd,
-              targetName: targetName ?? null,
-              frameList: cmd.frameList.length
-                ? [...cmd.frameList]
-                : Array.from({length: cmd.imageCount}, (_, i) => i + 1)
-            }
+            this.setupAnimate(target, cmd)
           })
           break
         }
@@ -435,120 +397,110 @@ export class PropActionService {
     return true
   }
 
-  private animateStart(prop: Group, loop = false) {
-    if (prop.userData.animate == null) {
-      return
+  private setupAnimate(prop: Group, cmd: AnimateCommand) {
+    this.animateStop(prop)
+    const singleTexture = cmd.animation.endsWith('.')
+    const animation = singleTexture ? cmd.animation.slice(0, -1) : cmd.animation
+    const imageCount = Math.max(cmd.imageCount, 1)
+    const frameList = cmd.frameList.length
+      ? [...cmd.frameList]
+      : Array.from(
+          {length: cmd.frameCount || imageCount},
+          (_, i) => (i % imageCount) + 1
+        )
+    prop.userData.animate = {
+      animation,
+      singleTexture,
+      mask: cmd.mask,
+      tag: cmd.tag,
+      frameDelay: cmd.frameDelay,
+      frameList
     }
-    prop.userData.animateSub?.unsubscribe()
-    prop.userData.animateSub = interval(prop.userData.animate.frameDelay)
-      .pipe(
-        take(prop.userData.animate.frameList.length),
-        tap({
-          complete: () => {
-            if (!loop) {
-              prop.userData.animateSub.unsubscribe()
-              this.triggerAction(prop, 'adone')
-              this.propUpdated.next(prop)
+    // In AW, animate starts looping automatically unless stopped by astop
+    prop.userData.texturing = this.animateStart(prop, true)
+  }
+
+  private animateStart(prop: Group, loop = false): Observable<unknown> {
+    const state = prop.userData.animate as AnimateState | undefined
+    if (state == null || !state.frameList.length) {
+      return of(null)
+    }
+    this.animateStop(prop)
+    const initialFrameObs = this.applyAnimateFrame(prop, state, 0)
+    if (loop && state.frameList.length <= 1) {
+      return initialFrameObs
+    }
+    const delay =
+      state.frameDelay > 0 ? state.frameDelay : DEFAULT_ANIMATE_DELAY
+    const ticksObs = loop
+      ? interval(delay)
+      : interval(delay).pipe(
+          take(state.frameList.length),
+          tap({
+            complete: () => {
+              this.animateSubs.delete(prop)
+              if (prop.parent != null && prop.userData.animate === state) {
+                this.triggerAction(prop, 'adone')
+                this.propUpdated.next(prop)
+              }
             }
-          }
-        })
-      )
-      .subscribe(() => {
-        // Texture-frame animation not yet implemented
+          })
+        )
+    this.animateSubs.set(
+      prop,
+      ticksObs.subscribe((tick) => {
+        if (prop.parent == null || prop.userData.animate !== state) {
+          this.animateStop(prop)
+          return
+        }
+        const nextStep = loop ? (tick + 1) % state.frameList.length : tick + 1
+        if (nextStep < state.frameList.length) {
+          this.applyAnimateFrame(prop, state, nextStep)
+        }
       })
+    )
+    return initialFrameObs
   }
 
   private animateStop(prop: Group) {
-    if (prop.userData.animate == null) {
-      return
+    this.animateSubs.get(prop)?.unsubscribe()
+    this.animateSubs.delete(prop)
+  }
+
+  private applyAnimateFrame(
+    prop: Group,
+    state: AnimateState,
+    step: number
+  ): Observable<unknown> {
+    const frame = state.frameList[step]
+    if (
+      prop.parent == null ||
+      frame == null ||
+      DUMMY_ANIMATIONS.has(state.animation)
+    ) {
+      return of(null)
     }
-    prop.userData.animateSub?.unsubscribe()
+    const textureName = state.singleTexture
+      ? state.animation
+      : `${state.animation}${frame}`
+    const maskName = state.mask ? `${textureName}m` : null
+    return this.applyTexture(prop, textureName, maskName, state.tag ?? null)
   }
 
   /**
    * Try to load a picture to apply
    * @param prop Prop
    * @param url Url string from parsed action
-   * @param fallbackArchive If true and no picture is found,
-   * try to look for an archived version
    */
-  private makePicture(prop: Group, url: string, fallbackArchive = true) {
+  private makePicture(prop: Group, url: string) {
     if (!this.hasTaggedMaterial(prop, PICTURE_TAG)) {
       return
     }
-    if (this.remoteUrl.test(url)) {
-      this.proxyPictureQueue.next({prop, remote: url, fallbackArchive})
-      return
-    }
-    this.textureLoader.load(`${this.propSvc.resPath()}/${url}`, (picture) =>
-      this.pictureToProp(prop, picture)
-    )
-  }
-
-  private loadRemotePicture(
-    prop: Group,
-    remote: string,
-    fallbackArchive: boolean
-  ) {
-    if (prop.parent == null) {
-      return EMPTY
-    }
-    return from(
-      this.textureLoader.loadAsync(
-        `${environment.url.mediaProxy}${encodeURIComponent(remote)}`
-      )
-    ).pipe(
-      tap((picture) => this.pictureToProp(prop, picture)),
-      catchError(() => {
-        if (fallbackArchive && this.settings.get('archivedMedia')) {
-          // Send to archive queue
-          this.archiveApiQueue.next({
-            prop,
-            url: remote,
-            type: 'picture'
-          })
-        }
-        return EMPTY
-      })
-    )
-  }
-
-  /**
-   * Load an archived media from the queue
-   * @param data The prop and media url from the queue
-   * @returns an observable for the request
-   */
-  private archivedMedia(data: {
-    prop: Group
-    url: string
-    volume?: number
-    type: 'picture' | 'noise' | 'sound'
-  }) {
-    const url = environment.url.mediaArchive
-      .replace('$1', encodeURIComponent(data.url))
-      .replace(
-        '$2',
-        new Date(data.prop.userData.date * 1000)
-          .toISOString()
-          .substring(0, 10)
-          .replaceAll('-', '')
-      )
-    return this.http.get<{url?: string}>(url).pipe(
-      tap((res) => {
-        if (res?.url == null) {
-          return
-        }
-        // No fallback this time since we're already loading an archived media
-        if (data.type === 'picture') {
-          this.makePicture(data.prop, res.url, false)
-        } else if (data.type === 'noise') {
-          this.makeNoise(data.prop, res.url, false)
-        } else {
-          // Reset bgUrl to treat the archive like a new sound
-          this.audioSvc.bgUrl = ''
-          this.makeSound(data.prop, res.url, data.volume, false)
-        }
-      })
+    this.mediaProxy.loadImage(
+      url,
+      this.propSvc.resPath(),
+      (picture) => this.pictureToProp(prop, picture),
+      prop.userData.date
     )
   }
 
@@ -664,7 +616,7 @@ export class PropActionService {
     tag: string | null = null,
     color: {r: number; g: number; b: number} | null = null
   ): Observable<unknown> {
-    const promises: Observable<unknown>[] = []
+    const promises: Promise<unknown>[] = []
     let currentTag = null
     prop.traverse((child: Object3D) => {
       if (tag && child instanceof Group) {
@@ -675,25 +627,53 @@ export class PropActionService {
         return
       }
       if (child instanceof Mesh) {
-        this.saveOrigMaterial(child)
-        child.material = child.material.map((m: MeshPhongMaterial) => {
-          if (m.userData.rwx?.material == null) {
-            return m
+        const materialPacks = (child.material as MeshPhongMaterial[]).map(
+          (m) => {
+            if (m.userData.rwx?.material == null) {
+              return null
+            }
+            const newRWXMat = m.userData.rwx.material.clone()
+            newRWXMat.texture = textureName
+            newRWXMat.mask = maskName
+            if (color != null) {
+              newRWXMat.color = [color.r / 255, color.g / 255, color.b / 255]
+            }
+            return this.propSvc.rwxMaterialManager.getOrAddThreeMaterialPack(
+              newRWXMat
+            )
           }
-          const newRWXMat = m.userData.rwx.material.clone()
-          newRWXMat.texture = textureName
-          newRWXMat.mask = maskName
-          if (color != null) {
-            newRWXMat.color = [color.r / 255, color.g / 255, color.b / 255]
+        )
+        const applyMaterials = () => {
+          if (prop.parent == null) {
+            return
           }
-          const curMat =
-            this.propSvc.rwxMaterialManager.getOrAddThreeMaterialPack(newRWXMat)
-          if (curMat.loadingPromises.length) {
-            promises.push(forkJoin(curMat.loadingPromises))
-          }
-          this.disposePropMaterial(m)
-          return curMat.threeMat
-        })
+          this.saveOrigMaterial(child)
+          child.material = (child.material as MeshPhongMaterial[]).map(
+            (m, i) => {
+              const nextMat = materialPacks[i]?.threeMat
+              if (
+                nextMat == null ||
+                (textureName != null && nextMat.map == null)
+              ) {
+                return m
+              }
+              if (m !== nextMat) {
+                this.disposePropMaterial(m)
+              }
+              return nextMat
+            }
+          )
+        }
+        const pending = materialPacks.flatMap((p) => p?.loadingPromises ?? [])
+        if (
+          textureName != null &&
+          pending.length &&
+          materialPacks.some((p) => p != null && p.threeMat.map == null)
+        ) {
+          promises.push(Promise.all(pending).then(applyMaterials))
+        } else {
+          applyMaterials()
+        }
       } else if (child instanceof LineSegments && color != null) {
         this.saveOrigMaterial(child)
         const prevMat = child.material as LineBasicMaterial
@@ -716,12 +696,12 @@ export class PropActionService {
       return
     }
 
-    const textureUrl = `${this.propSvc.resPath()}/${prop.userData.corona.texture}${
+    const textureName = `${prop.userData.corona.texture}${
       prop.userData.corona.texture.endsWith('.jpg') ? '' : '.jpg'
     }`
     const size = prop.userData.corona?.size / 100 || 1
     const color = prop.userData.light?.color ?? COLORS.white
-    this.textureLoader.load(textureUrl, (bitmap) => {
+    this.mediaProxy.loadImage(textureName, this.propSvc.resPath(), (bitmap) => {
       if (
         prop.parent == null ||
         prop.userData.corona == null ||
@@ -757,67 +737,32 @@ export class PropActionService {
     })
   }
 
-  private makeNoise(prop: Group, url: string, fallbackArchive = true) {
-    let remote = ''
-    if (this.remoteUrl.test(url)) {
-      remote = url
-      url = `${environment.url.mediaProxy}${encodeURIComponent(url)}`
-    } else {
-      url = `${this.propSvc.audioPath()}/${url}`
-    }
-    this.audioLoader.load(
+  private makeNoise(prop: Group, url: string) {
+    this.mediaProxy.loadAudio(
       url,
+      this.propSvc.audioPath(),
       (noise) => this.audioSvc.playNoise(noise),
-      null,
-      () => {
-        // Error, usually 404
-        if (remote && fallbackArchive && this.settings.get('archivedMedia')) {
-          // Send to archive queue
-          this.archiveApiQueue.next({
-            prop,
-            url: remote,
-            type: 'noise'
-          })
-        }
-      }
+      prop.userData.date
     )
   }
 
-  makeSound(prop: Group, url: string, volume: number, fallbackArchive = true) {
+  makeSound(prop: Group, url: string, volume: number) {
     if (this.audioSvc.bgUrl === prop.userData.sound) {
       // Sound didn't change, don't load it again
       this.audioSvc.setSoundVolume(volume)
       return
     }
-    let remote = ''
-    if (this.remoteUrl.test(url)) {
-      remote = url
-      url = `${environment.url.mediaProxy}${encodeURIComponent(url)}`
-    } else {
-      url = `${this.propSvc.audioPath()}/${url}`
-    }
     // This sound might not be working, but we still store it to keep track of it
     this.audioSvc.bgUrl = prop.userData.sound
-    this.audioLoader.load(
+    this.mediaProxy.loadAudio(
       url,
+      this.propSvc.audioPath(),
       (sound) => {
         if (this.audioSvc.bgUrl === prop.userData.sound) {
           this.audioSvc.playSound(sound, volume)
         }
       },
-      null,
-      () => {
-        // Error, usually 404
-        if (remote && fallbackArchive && this.settings.get('archivedMedia')) {
-          // Send to archive queue
-          this.archiveApiQueue.next({
-            prop,
-            url: remote,
-            volume,
-            type: 'sound'
-          })
-        }
-      }
+      prop.userData.date
     )
   }
 

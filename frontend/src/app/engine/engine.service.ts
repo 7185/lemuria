@@ -276,6 +276,7 @@ export class EngineService {
   }
 
   clearObjects() {
+    this.propActionSvc.stopAllAnimations()
     this.buildSvc.deselectCell()
     this.buildSvc.deselectProp()
     this.bumpObjects.clear()
@@ -436,6 +437,7 @@ export class EngineService {
 
   removeObject(group: Group) {
     this.buildSvc.deselectProp(group)
+    this.propActionSvc.hideProp(group)
     this.handleHiddenProp(group)
     disposeGroupMaterials(group, true)
 
