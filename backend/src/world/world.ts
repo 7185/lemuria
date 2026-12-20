@@ -59,7 +59,10 @@ export class World {
     opacity?: number
     color?: number[]
     offset?: number
+    wave_move?: number
+    surface_move?: number
     texture_bottom?: string
+    speed?: number
     enabled?: boolean
     under_view?: number
     sound_enter?: string
@@ -100,7 +103,10 @@ export class World {
       opacity: 180,
       color: [0, 0, 255],
       offset: -1,
+      wave_move: 0,
+      surface_move: 0,
       texture_bottom: '',
+      speed: 1,
       enabled: false,
       under_view: 120,
       sound_enter: '',

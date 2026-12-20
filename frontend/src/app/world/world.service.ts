@@ -44,6 +44,7 @@ import {PropActionService} from './prop-action.service'
 import {PropService} from './prop.service'
 import {SkyService} from './sky.service'
 import {TerrainService} from './terrain.service'
+import {WaterService} from './water.service'
 import {WorldApiService} from './world-api.service'
 
 export interface Avatar {
@@ -89,6 +90,7 @@ export class WorldService {
   private readonly skySvc = inject(SkyService)
   private readonly lightingSvc = inject(LightingService)
   private readonly terrainSvc = inject(TerrainService)
+  private readonly waterSvc = inject(WaterService)
   private readonly userSvc = inject(UserService)
   private readonly propSvc = inject(PropService)
   private readonly propActionSvc = inject(PropActionService)
@@ -200,6 +202,7 @@ export class WorldService {
     toObservable(this.engineSvc.playerPosition).subscribe((position) => {
       this.autoUpdateChunks(position)
       this.terrainSvc.getTerrainPages(position.x, position.z, 1, this.worldId())
+      this.waterSvc.getWaterPages(position.x, position.z, 1)
     })
 
     // Reload avatars whenever the resource path changes, and sync on world change
@@ -335,7 +338,7 @@ export class WorldService {
     this.propSvc.cleanCache()
     this.anmSvc.cleanCache()
     this.terrainSvc.setTerrain(null)
-    this.terrainSvc.setWater(null)
+    this.waterSvc.setWater(null)
     this.skySvc.reset()
     this.lightingSvc.reset()
     this.teleportSvc.teleport.set({
@@ -792,6 +795,7 @@ export class WorldService {
       1,
       this.worldId()
     )
+    this.waterSvc.getWaterPages(entryPoint.x, entryPoint.z, 1)
   }
 
   /**
@@ -832,7 +836,7 @@ export class WorldService {
     this.anmSvc.cleanCache()
     this.engineSvc.gravity = world.gravity ?? 1
     this.terrainSvc.setTerrain(world?.terrain)
-    this.terrainSvc.setWater(world?.water, true)
+    this.waterSvc.setWater(world?.water, true)
     this.skySvc.setSkybox(world.sky)
     this.lightingSvc.setLighting(world.light)
 

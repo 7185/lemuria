@@ -139,9 +139,12 @@ describe(WorldController.name, () => {
           enabled: false,
           color: [0, 0, 255],
           offset: -1,
+          wave_move: 0,
+          surface_move: 0,
           opacity: 180,
           texture_bottom: '',
           texture_top: '',
+          speed: 1,
           under_view: 120,
           sound_enter: '',
           sound_exit: ''

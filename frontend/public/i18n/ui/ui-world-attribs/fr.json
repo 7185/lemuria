@@ -33,6 +33,9 @@
   "waterLevel": "Niveau de l'eau (altitude)",
   "waterSoundEnter": "Son d'entrée",
   "waterSoundExit": "Son de sortie",
+  "waterSpeed": "Vitesse des vagues",
+  "waterSurfaceMove": "Mouvement de surface",
   "waterUnderView": "Visibilité max. sous l'eau",
+  "waterWaveMove": "Amplitude des vagues",
   "west": "Ouest"
 }

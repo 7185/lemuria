@@ -1,6 +1,5 @@
 import type {LOD, Mesh, Vector3Like} from 'three'
 import type {MeshBVH} from 'three-mesh-bvh'
-import {signal} from '@angular/core'
 import {Group, Object3D, Vector3} from 'three'
 import type {AvatarAnimationPlayer} from '../animation/avatar-animation.player'
 import type {InputSystemService} from './inputsystem.service'
@@ -26,7 +25,6 @@ export class Player {
   state = 'idle'
   gesture: string | null = null
   gravity = 1
-  inWater = signal(false)
   collider: PlayerCollider
   entity: Object3D
 
@@ -125,7 +123,8 @@ export class Player {
     cameraDirection: Vector3,
     reverse: number,
     chunksToCheck: LOD[],
-    terrain: Group
+    terrain: Group | null,
+    inWater: boolean
   ) {
     if (this.isWarping) {
       this.applyWarp(deltaSinceLastFrame)
@@ -145,14 +144,12 @@ export class Player {
     const totalSpeed = this.velocity.length()
     const horizontalSpeed = Math.hypot(this.velocity.x, this.velocity.z)
     const speed =
-      this.inWater() || this.isFlying || this.isWarping
-        ? totalSpeed
-        : horizontalSpeed
+      inWater || this.isFlying || this.isWarping ? totalSpeed : horizontalSpeed
     const velocity = this.inputSysSvc.controls['moveBck'] ? -speed : speed
 
     this.state = 'idle'
 
-    if (this.inWater()) {
+    if (inWater) {
       this.state = totalSpeed > 0.5 ? 'swim' : 'float'
     } else if (this.isFlying || this.isWarping) {
       this.state = totalSpeed > 0.5 ? 'fly' : 'hover'

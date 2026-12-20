@@ -20,6 +20,7 @@ import {colorHexToStr, colorStrToHex, hexToRgb} from '../../utils/utils'
 import {LightingService} from '../../world/lighting.service'
 import {SkyService} from '../../world/sky.service'
 import {TerrainService} from '../../world/terrain.service'
+import {WaterService} from '../../world/water.service'
 import {WorldService} from '../../world/world.service'
 
 @Component({
@@ -54,6 +55,7 @@ export class UiWorldAttribsComponent {
   protected readonly skySvc = inject(SkyService)
   private readonly engineSvc = inject(EngineService)
   private readonly terrainSvc = inject(TerrainService)
+  private readonly waterSvc = inject(WaterService)
   private readonly lightingSvc = inject(LightingService)
   private readonly worldSvc = inject(WorldService)
 
@@ -69,19 +71,20 @@ export class UiWorldAttribsComponent {
   protected fogColor = signal(colorHexToStr(this.lightingSvc.worldFog().color))
   protected ambLight = signal(colorHexToStr(this.lightingSvc.ambLightColor))
   protected dirLight = signal(colorHexToStr(this.lightingSvc.dirLightColor))
-  protected water = signal(this.terrainSvc.waterState().enabled)
-  protected waterColor = signal(
-    colorHexToStr(this.terrainSvc.waterState().color)
-  )
+  protected water = signal(this.waterSvc.waterState().enabled)
+  protected waterColor = signal(colorHexToStr(this.waterSvc.waterState().color))
   protected waterTextureBottom = signal(
-    this.terrainSvc.waterState().textureBottom
+    this.waterSvc.waterState().textureBottom
   )
-  protected waterTextureTop = signal(this.terrainSvc.waterState().textureTop)
-  protected waterLevel = signal(this.terrainSvc.waterState().offset)
-  protected waterOpacity = signal(this.terrainSvc.waterState().opacity)
-  protected waterUnderView = signal(this.terrainSvc.waterState().underView)
-  protected waterSoundEnter = signal(this.terrainSvc.waterState().soundEnter)
-  protected waterSoundExit = signal(this.terrainSvc.waterState().soundExit)
+  protected waterTextureTop = signal(this.waterSvc.waterState().textureTop)
+  protected waterLevel = signal(this.waterSvc.waterState().offset)
+  protected waterWaveMove = signal(this.waterSvc.waterState().waveMove)
+  protected waterSurfaceMove = signal(this.waterSvc.waterState().surfaceMove)
+  protected waterSpeed = signal(this.waterSvc.waterState().speed)
+  protected waterOpacity = signal(this.waterSvc.waterState().opacity)
+  protected waterUnderView = signal(this.waterSvc.waterState().underView)
+  protected waterSoundEnter = signal(this.waterSvc.waterState().soundEnter)
+  protected waterSoundExit = signal(this.waterSvc.waterState().soundExit)
 
   constructor() {
     effect(() => {
@@ -125,11 +128,14 @@ export class UiWorldAttribsComponent {
   }
 
   updateWater() {
-    const wasDisabled = !this.terrainSvc.waterState().enabled
-    this.terrainSvc.setWater({
+    const wasDisabled = !this.waterSvc.waterState().enabled
+    this.waterSvc.setWater({
       enabled: this.water(),
       color: hexToRgb(colorStrToHex(this.waterColor())),
       offset: this.waterLevel(),
+      wave_move: this.waterWaveMove(),
+      surface_move: this.waterSurfaceMove(),
+      speed: this.waterSpeed(),
       opacity: this.waterOpacity(),
       texture_bottom: this.waterTextureBottom(),
       texture_top: this.waterTextureTop(),
@@ -139,7 +145,7 @@ export class UiWorldAttribsComponent {
     })
     if (wasDisabled && this.water()) {
       const pos = this.engineSvc.playerPosition()
-      this.terrainSvc.getTerrainPages(pos.x, pos.z, 1, this.worldSvc.worldId())
+      this.waterSvc.getWaterPages(pos.x, pos.z, 1)
     }
   }
 }

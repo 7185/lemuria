@@ -8,73 +8,32 @@ import {
   ClampToEdgeWrapping,
   Group,
   ImageBitmapLoader,
-  LinearFilter,
-  LinearMipmapLinearFilter,
-  LinearMipmapNearestFilter,
   Mesh,
   MeshLambertMaterial,
-  NearestFilter,
   PlaneGeometry,
-  RepeatWrapping,
   SRGBColorSpace,
   Texture
 } from 'three'
 import {BVHHelper} from 'three-mesh-bvh'
 import type {PropCtl} from '../engine/build.service'
 import {environment} from '../../environments/environment'
-import {AudioService} from '../engine/audio.service'
 import {BuildService} from '../engine/build.service'
-import {EngineService} from '../engine/engine.service'
 import {SettingsService} from '../settings/settings.service'
-import {COLORS, TERRAIN_HOLE_FLAG, TERRAIN_PAGE_SIZE} from '../utils/constants'
-import {disposeMaterial} from '../utils/three'
-import {rgbToHex} from '../utils/utils'
-import {LightingService} from './lighting.service'
-import {MediaProxyService} from './media-proxy.service'
+import {TERRAIN_HOLE_FLAG, TERRAIN_PAGE_SIZE} from '../utils/constants'
+import {
+  applyTextureFiltering,
+  disposeGroupGeometries,
+  disposeMaterial
+} from '../utils/three'
 import {PropService} from './prop.service'
 import {WorldApiService} from './world-api.service'
-
-export interface WaterData {
-  enabled?: boolean
-  color?: number[]
-  offset?: number
-  opacity?: number
-  texture_bottom?: string
-  texture_top?: string
-  under_view?: number
-  sound_enter?: string
-  sound_exit?: string
-}
 
 export interface TerrainData {
   enabled: boolean
   offset: number
 }
 
-export interface WaterState {
-  enabled: boolean
-  color: number
-  offset: number
-  opacity: number
-  textureBottom: string
-  textureTop: string
-  underView: number
-  soundEnter: string
-  soundExit: string
-}
-
 const defaultTerrainState: TerrainData = {enabled: false, offset: 0}
-const defaultWaterState: WaterState = {
-  enabled: false,
-  color: COLORS.cyan,
-  offset: 0,
-  opacity: 128,
-  textureBottom: '',
-  textureTop: '',
-  underView: 120,
-  soundEnter: '',
-  soundExit: ''
-}
 
 interface CopiedCell {
   height: number
@@ -85,35 +44,28 @@ interface CopiedCell {
 
 @Service()
 export class TerrainService {
+  readonly group = new Group()
   readonly terrainState = signal<TerrainData>({...defaultTerrainState})
-  readonly waterState = signal<WaterState>({...defaultWaterState})
   hasCopiedCell = signal(false)
-  private terrain: Group | null = null
-  private water: Group | null = null
   private readonly worldApi = inject(WorldApiService)
-  private readonly audioSvc = inject(AudioService)
   private readonly buildSvc = inject(BuildService)
-  private readonly engineSvc = inject(EngineService)
-  private readonly lightingSvc = inject(LightingService)
-  private readonly mediaProxy = inject(MediaProxyService)
   private readonly propSvc = inject(PropService)
   private readonly settings = inject(SettingsService)
+  private readonly pageMap = new Map<string, Mesh>()
   private copiedCell: CopiedCell | null = null
   private textureFiltering = true
-  private wasInWater = false
+  private loadToken = 0
   private textureLoader = new ImageBitmapLoader().setOptions({
     imageOrientation: 'flipY'
   })
   private terrainMaterials: MeshLambertMaterial[] = []
-  private waterBottomGeom: PlaneGeometry | null = null
-  private waterTopGeom: PlaneGeometry | null = null
-  private waterBottomMaterials: MeshLambertMaterial[] = []
-  private waterTopMaterials: MeshLambertMaterial[] = []
-  private waterPages = new Set<string>()
   private loadingPages = new Set<string>()
   private lastPageKey = ''
 
   constructor() {
+    this.group.name = 'terrain'
+    this.group.visible = false
+    this.group.userData.pageMap = this.pageMap
     this.buildSvc.cellControl.subscribe(({action, cameraDirection}) => {
       this.handleCellControl(action, cameraDirection)
     })
@@ -124,207 +76,45 @@ export class TerrainService {
       }
       this.textureFiltering = filtering
       const textures = new Set<Texture>()
-      for (const mat of [
-        ...this.terrainMaterials,
-        ...this.waterTopMaterials,
-        ...this.waterBottomMaterials
-      ]) {
+      for (const mat of this.terrainMaterials) {
         if (mat.map) {
           textures.add(mat.map)
         }
       }
       for (const texture of textures) {
-        this.applyTextureFiltering(texture)
+        applyTextureFiltering(texture, filtering)
       }
     })
-    effect(() => {
-      const inWater = this.engineSvc.inWater()
-      if (inWater === this.wasInWater) {
-        return
-      }
-      this.wasInWater = inWater
-      const water = this.waterState()
-      const sound = water.enabled
-        ? inWater
-          ? water.soundEnter
-          : water.soundExit
-        : ''
-      if (!sound) {
-        return
-      }
-      const file = /\.[a-z0-9]+$/i.test(sound) ? sound : `${sound}.wav`
-      this.mediaProxy.loadAudio(file, this.propSvc.audioPath, (buf) =>
-        this.audioSvc.playNoise(buf)
-      )
-    })
-  }
-
-  setWater(water: WaterData | null = null, reset = false) {
-    if ((!water?.enabled || reset) && this.water != null) {
-      this.engineSvc.removeWorldObject(this.water)
-      this.waterTopGeom?.dispose()
-      this.waterBottomGeom?.dispose()
-      this.waterTopGeom = null
-      this.waterBottomGeom = null
-      for (const mat of [
-        ...this.waterTopMaterials,
-        ...this.waterBottomMaterials
-      ]) {
-        disposeMaterial(mat)
-      }
-      this.waterTopMaterials = []
-      this.waterBottomMaterials = []
-      this.waterPages.clear()
-      this.water = null
-      this.lastPageKey = ''
-    }
-    if (!water?.enabled) {
-      this.waterState.set({...defaultWaterState})
-      this.lightingSvc.waterFog.update((f) => ({...f, enabled: false}))
-      return
-    }
-    this.lastPageKey = ''
-
-    const color = rgbToHex(
-      ...((water.color || [0, 255, 255]) as [number, number, number])
-    )
-    const opacity = water.opacity ?? 128
-    const underView = water.under_view ?? 120
-
-    if (this.water == null) {
-      this.water = new Group()
-      this.water.name = 'water'
-
-      this.waterTopGeom = new PlaneGeometry(
-        TERRAIN_PAGE_SIZE * 10,
-        TERRAIN_PAGE_SIZE * 10
-      )
-      this.waterTopGeom.rotateX(-Math.PI / 2)
-      this.waterTopGeom.addGroup(0, this.waterTopGeom.getIndex()!.count, 0)
-      this.waterBottomGeom = new PlaneGeometry(
-        TERRAIN_PAGE_SIZE * 10,
-        TERRAIN_PAGE_SIZE * 10
-      )
-      this.waterBottomGeom.rotateX(Math.PI / 2)
-      this.waterBottomGeom.addGroup(
-        0,
-        this.waterBottomGeom.getIndex()!.count,
-        0
-      )
-
-      this.waterBottomMaterials = [
-        new MeshLambertMaterial({transparent: true, depthWrite: false})
-      ]
-      this.waterTopMaterials = [
-        new MeshLambertMaterial({transparent: true, depthWrite: false})
-      ]
-      this.engineSvc.addWorldObject(this.water)
-    }
-
-    if (water.offset != null && Number.isFinite(water.offset)) {
-      this.water.position.setY(water.offset)
-      this.water.updateMatrixWorld()
-    }
-    this.waterState.set({
-      enabled: true,
-      color,
-      offset: this.water.position.y,
-      opacity,
-      textureBottom: water.texture_bottom || '',
-      textureTop: water.texture_top || '',
-      underView,
-      soundEnter: water.sound_enter || '',
-      soundExit: water.sound_exit || ''
-    })
-    for (const mat of [
-      ...this.waterTopMaterials,
-      ...this.waterBottomMaterials
-    ]) {
-      mat.color.setHex(color)
-      mat.opacity = opacity / 255
-      mat.needsUpdate = true
-    }
-
-    this.loadWaterTexture(this.waterBottomMaterials[0], water.texture_bottom)
-    this.loadWaterTexture(this.waterTopMaterials[0], water.texture_top)
-    this.lightingSvc.waterFog.update((f) => ({
-      ...f,
-      color,
-      far: underView
-    }))
   }
 
   setTerrainOffset(offset: number) {
-    if (this.terrain == null || !Number.isFinite(offset)) {
+    if (!this.terrainState().enabled || !Number.isFinite(offset)) {
       return
     }
-    this.terrain.position.setY(offset)
-    this.terrain.updateMatrixWorld()
+    this.group.position.setY(offset)
+    this.group.updateMatrixWorld()
     this.terrainState.update((s) => ({...s, offset}))
-  }
-
-  private loadWaterTexture(
-    material: MeshLambertMaterial,
-    textureName?: string
-  ) {
-    const url = textureName
-      ? `${this.propSvc.path()}/textures/${textureName}.jpg`
-      : ''
-    if (material.userData.textureUrl === url) {
-      return
-    }
-    material.userData.textureUrl = url
-    if (!url) {
-      material.map?.dispose()
-      material.map = null
-      material.needsUpdate = true
-      return
-    }
-    this.textureLoader.load(url, (bitmap) => {
-      if (
-        material.userData.textureUrl !== url ||
-        !bitmap ||
-        bitmap.width === 0 ||
-        bitmap.height === 0
-      ) {
-        return
-      }
-      material.map?.dispose()
-      const texture = new Texture(
-        bitmap,
-        Texture.DEFAULT_MAPPING,
-        RepeatWrapping,
-        RepeatWrapping
-      )
-      texture.colorSpace = SRGBColorSpace
-      texture.repeat.set(TERRAIN_PAGE_SIZE, TERRAIN_PAGE_SIZE)
-      this.applyTextureFiltering(texture)
-      material.map = texture
-      material.needsUpdate = true
-    })
   }
 
   setTerrain(terrain: TerrainData | null = null) {
     this.buildSvc.deselectCell()
-    if (this.terrain != null) {
-      this.engineSvc.removeWorldObject(this.terrain)
-    }
+    this.loadToken++
+    disposeGroupGeometries(this.group)
+    this.group.clear()
+    this.group.visible = false
+    this.pageMap.clear()
     this.terrainMaterials.forEach((mat) => disposeMaterial(mat))
     this.terrainMaterials = []
     this.loadingPages.clear()
     this.lastPageKey = ''
     if (!terrain?.enabled) {
-      this.terrain = null
       this.terrainState.set({...defaultTerrainState})
       return
     }
 
+    const token = this.loadToken
     const offset = Number.isFinite(terrain.offset) ? terrain.offset : 0
     this.terrainState.set({enabled: true, offset})
-    const terrainGroup = new Group()
-    terrainGroup.name = 'terrain'
-    terrainGroup.userData.pageMap = new Map<string, Mesh>()
-    this.terrain = terrainGroup
 
     const textureObservables: Observable<Texture | null>[] = []
 
@@ -346,7 +136,7 @@ export class TerrainService {
               ClampToEdgeWrapping
             )
             baseTexture.colorSpace = SRGBColorSpace
-            this.applyTextureFiltering(baseTexture)
+            applyTextureFiltering(baseTexture, this.textureFiltering)
             return baseTexture
           }),
           catchError(() => of(null))
@@ -355,7 +145,7 @@ export class TerrainService {
     }
 
     forkJoin(textureObservables).subscribe((baseTextures) => {
-      if (this.terrain !== terrainGroup) {
+      if (this.loadToken !== token) {
         for (const tex of baseTextures) {
           tex?.dispose()
         }
@@ -372,9 +162,9 @@ export class TerrainService {
         }
       }
 
-      this.terrain.position.setY(this.terrainState().offset)
-      this.engineSvc.addWorldObject(this.terrain)
-      this.terrain.updateMatrixWorld()
+      this.group.position.setY(this.terrainState().offset)
+      this.group.visible = true
+      this.group.updateMatrixWorld()
     })
   }
 
@@ -440,7 +230,7 @@ flat varying vec2 vCellOrigin;`
     radius: number,
     worldId: number
   ) {
-    if (this.terrain == null && this.water == null) {
+    if (!this.terrainState().enabled) {
       return
     }
     // Since the pages are centered, we need to add an offset
@@ -470,31 +260,21 @@ flat varying vec2 vCellOrigin;`
       return distSqA - distSqB
     })
 
-    const pageMap = this.terrain?.userData.pageMap as
-      | Map<string, Mesh>
-      | undefined
     for (const [px, pz] of pages) {
       const key = `${px}_${pz}`
-      if (
-        this.terrain != null &&
-        !pageMap?.has(key) &&
-        !this.loadingPages.has(key)
-      ) {
+      if (!this.pageMap.has(key) && !this.loadingPages.has(key)) {
         this.setTerrainPage(px, pz, worldId)
-      }
-      if (this.water != null && !this.waterPages.has(key)) {
-        this.setWaterPage(px, pz)
       }
     }
   }
 
   private setTerrainPage(xPage: number, zPage: number, worldId: number) {
-    if (this.terrain == null) {
+    if (!this.terrainState().enabled) {
       // Terrain is disabled or not ready
       return
     }
 
-    const terrainGroup = this.terrain
+    const token = this.loadToken
     const pageKey = `${xPage}_${zPage}`
     this.loadingPages.add(pageKey)
 
@@ -505,7 +285,7 @@ flat varying vec2 vCellOrigin;`
         finalize(() => this.loadingPages.delete(pageKey))
       )
       .subscribe((elevData) => {
-        if (this.terrain !== terrainGroup) {
+        if (this.loadToken !== token) {
           return
         }
         const geometry = new PlaneGeometry(
@@ -546,11 +326,8 @@ flat varying vec2 vCellOrigin;`
           0,
           zPage * TERRAIN_PAGE_SIZE * 10
         )
-        this.terrain!.add(terrainMesh)
-        ;(this.terrain!.userData.pageMap as Map<string, Mesh>).set(
-          pageKey,
-          terrainMesh
-        )
+        this.group.add(terrainMesh)
+        this.pageMap.set(pageKey, terrainMesh)
         this.fixPageGaps(terrainMesh, xPage, zPage)
       })
   }
@@ -854,9 +631,7 @@ flat varying vec2 vCellOrigin;`
   }
 
   private getPage(xPage: number, zPage: number) {
-    return (
-      this.terrain?.userData.pageMap as Map<string, Mesh> | undefined
-    )?.get(`${xPage}_${zPage}`)
+    return this.pageMap.get(`${xPage}_${zPage}`)
   }
 
   /**
@@ -940,31 +715,6 @@ flat varying vec2 vCellOrigin;`
     this.updateTerrainBVH(page)
   }
 
-  private setWaterPage(xPage: number, zPage: number) {
-    if (this.water == null) {
-      // Water is disabled or not ready
-      return
-    }
-
-    const waterPage = new Group()
-    waterPage.name = `${xPage}_${zPage}`
-    const waterTop = new Mesh(this.waterTopGeom!, this.waterTopMaterials)
-    const waterBottom = new Mesh(
-      this.waterBottomGeom!,
-      this.waterBottomMaterials
-    )
-    waterTop.renderOrder = -1
-    waterBottom.renderOrder = -1
-    waterPage.add(waterTop, waterBottom)
-    waterPage.position.set(
-      xPage * TERRAIN_PAGE_SIZE * 10,
-      0,
-      zPage * TERRAIN_PAGE_SIZE * 10
-    )
-    this.water.add(waterPage)
-    this.waterPages.add(waterPage.name)
-  }
-
   private refitTerrainBVH(terrainMesh: Mesh) {
     if (terrainMesh == null) {
       return
@@ -1002,13 +752,5 @@ flat varying vec2 vCellOrigin;`
     } else {
       terrainMesh.userData.bvhHelper.update()
     }
-  }
-
-  private applyTextureFiltering(texture: Texture) {
-    texture.minFilter = this.textureFiltering
-      ? LinearMipmapLinearFilter
-      : LinearMipmapNearestFilter
-    texture.magFilter = this.textureFiltering ? LinearFilter : NearestFilter
-    texture.needsUpdate = true
   }
 }

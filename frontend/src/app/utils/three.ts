@@ -1,5 +1,14 @@
-import type {Group, Material, Object3D} from 'three'
-import {LineSegments, Mesh, Sprite, Vector3} from 'three'
+import type {Group, Material, Object3D, Texture} from 'three'
+import {
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  LinearMipmapNearestFilter,
+  LineSegments,
+  Mesh,
+  NearestFilter,
+  Sprite,
+  Vector3
+} from 'three'
 
 export const X_AXIS = new Vector3(1, 0, 0)
 export const Y_AXIS = new Vector3(0, 1, 0)
@@ -58,6 +67,17 @@ export const hasAnyClumpTag = (root: Object3D): boolean => {
     }
   })
   return found
+}
+
+/**
+ * Apply linear or nearest texture filtering
+ */
+export const applyTextureFiltering = (texture: Texture, filtering: boolean) => {
+  texture.minFilter = filtering
+    ? LinearMipmapLinearFilter
+    : LinearMipmapNearestFilter
+  texture.magFilter = filtering ? LinearFilter : NearestFilter
+  texture.needsUpdate = true
 }
 
 /**

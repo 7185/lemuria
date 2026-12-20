@@ -1,6 +1,6 @@
 import type {ElementRef} from '@angular/core'
 import type {LOD, Object3D, Sprite, Vector3Like} from 'three'
-import {effect, inject, Service, signal} from '@angular/core'
+import {inject, Service, signal} from '@angular/core'
 import {toObservable} from '@angular/core/rxjs-interop'
 import {fromEvent, Subscription, timer} from 'rxjs'
 import {
@@ -37,6 +37,8 @@ import {LightingService} from '../world/lighting.service'
 import {PropActionService} from '../world/prop-action.service'
 import {PropService} from '../world/prop.service'
 import {SkyService} from '../world/sky.service'
+import {TerrainService} from '../world/terrain.service'
+import {WaterService} from '../world/water.service'
 import {AudioService} from './audio.service'
 import {BuildService} from './build.service'
 import {InputSystemService} from './inputsystem.service'
@@ -79,9 +81,9 @@ export class EngineService {
   private readonly propActionSvc = inject(PropActionService)
   private readonly skySvc = inject(SkyService)
   private readonly lightingSvc = inject(LightingService)
+  private readonly terrainSvc = inject(TerrainService)
+  private readonly waterSvc = inject(WaterService)
 
-  private terrain: Group
-  private water: Group
   private chunkLODMap = new Map<string, LOD>()
   private nearestChunks: LOD[] = []
   private compass = new Spherical()
@@ -97,7 +99,6 @@ export class EngineService {
   private scene: Scene
   private hoveredObject: Group
   private player = new Player(this.inputSysSvc)
-  readonly inWater = this.player.inWater.asReadonly()
   private remoteUsers = new RemoteUsers(this.userSvc)
 
   private frameId: number = null
@@ -166,10 +167,6 @@ export class EngineService {
   constructor() {
     this.raycaster.firstHitOnly = true
     this.raycaster.params.Line.threshold = 0.05
-    effect(() => {
-      const enabled = this.player.inWater()
-      this.lightingSvc.waterFog.update((f) => ({...f, enabled}))
-    })
     toObservable(this.buildSvc.buildMode).subscribe((enabled) =>
       this.setBuildMode(enabled)
     )
@@ -269,7 +266,11 @@ export class EngineService {
     this.cameras = [this.camera, this.thirdCamera, this.thirdFrontCamera]
     this.activeCamera = this.camera
 
-    this.worldNode.add(this.lightingSvc.group)
+    this.worldNode.add(
+      this.lightingSvc.group,
+      this.terrainSvc.group,
+      this.waterSvc.group
+    )
 
     this.scene.fog = this.lightingSvc.fog
 
@@ -309,6 +310,8 @@ export class EngineService {
     delete this.player.avatar.userData.animationPlayer
     this.camera?.removeFromParent()
     this.lightingSvc.group.removeFromParent()
+    this.terrainSvc.group.removeFromParent()
+    this.waterSvc.group.removeFromParent()
     this.player.entity.removeFromParent()
     this.player.setPos({x: 0, y: 0, z: 0}, 0)
 
@@ -317,8 +320,6 @@ export class EngineService {
       disposeGroupMaterials(child as Group)
       this.worldNode.remove(child)
     }
-    this.terrain = null
-    this.water = null
     this.scene?.clear()
   }
 
@@ -421,18 +422,6 @@ export class EngineService {
     this.updateLODs()
   }
 
-  addWorldObject(obj: Object3D) {
-    this.worldNode.add(obj)
-    switch (obj.name) {
-      case 'terrain':
-        this.terrain = obj as Group
-        break
-      case 'water':
-        this.water = obj as Group
-        break
-    }
-  }
-
   addUser(group: Group) {
     this.remoteUsers.add(group)
   }
@@ -449,25 +438,6 @@ export class EngineService {
       chunk.userData.bvhUpdate.next()
     }
     this.pointerDirty = true
-  }
-
-  removeWorldObject(group: Group) {
-    if (!group) {
-      return
-    }
-
-    switch (group.name) {
-      case 'terrain':
-        this.terrain = null
-        break
-      case 'water':
-        this.water = null
-        break
-    }
-    disposeGroupMaterials(group)
-    disposeGroupGeometries(group)
-
-    group.parent?.remove(group)
   }
 
   removeUser(group: Group) {
@@ -604,6 +574,7 @@ export class EngineService {
   }
 
   setPlayerPos(pos: Vector3Like | string, yaw = 0): void {
+    this.waterSvc.resetInWater()
     this.player.setPos(pos, yaw)
     this.player.entity.updateMatrixWorld()
     this.activeCamera?.getWorldDirection(this.cameraDirection)
@@ -776,6 +747,7 @@ export class EngineService {
     }
 
     this.skySvc.animateClouds(this.deltaSinceLastFrame)
+    this.waterSvc.animate(this.deltaSinceLastFrame)
     this.remoteUsers.update(this.deltaSinceLastFrame)
   }
 
@@ -803,14 +775,14 @@ export class EngineService {
         targets.push(chunk)
       }
     }
-    if (this.terrain != null) {
-      targets.push(this.terrain)
+    if (this.terrainSvc.group.visible) {
+      targets.push(this.terrainSvc.group)
     }
     const intersects = this.raycaster.intersectObjects(targets, true)
     for (const i of intersects) {
       let obj = i.object
       while (
-        obj.parent !== this.terrain &&
+        obj.parent !== this.terrainSvc.group &&
         !obj.parent!.userData.world?.chunk
       ) {
         obj = obj.parent!
@@ -822,7 +794,7 @@ export class EngineService {
       ) {
         return {obj: obj as Group, faceIndex: i.faceIndex}
       }
-      if (obj.parent === this.terrain) {
+      if (obj.parent === this.terrainSvc.group) {
         // Terrain page
         return {obj: obj as Group, faceIndex: i.faceIndex}
       }
@@ -987,7 +959,8 @@ export class EngineService {
       this.cameraDirection,
       reverse,
       this.getNearestChunks(),
-      this.terrain
+      this.terrainSvc.group.visible ? this.terrainSvc.group : null,
+      this.waterSvc.inWater
     )
     this.checkBumps()
     if (
@@ -1005,7 +978,7 @@ export class EngineService {
     }
     this.rotateSprites()
     this.activeCamera.getWorldPosition(this.cameraPosition)
-    this.player.inWater.set(this.water?.position.y >= this.cameraPosition.y)
+    this.waterSvc.updateCameraY(this.cameraPosition.y)
 
     this.skySvc.scene.position.copy(this.player.position)
 
@@ -1078,8 +1051,8 @@ export class EngineService {
     if (this.player.avatar.visible) {
       targets.push(this.player.avatar)
     }
-    if (this.terrain != null) {
-      targets.push(this.terrain)
+    if (this.terrainSvc.group.visible) {
+      targets.push(this.terrainSvc.group)
     }
 
     this.raycaster.camera = this.activeCamera

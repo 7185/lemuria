@@ -33,6 +33,9 @@
   "waterLevel": "Water Level",
   "waterSoundEnter": "Enter sound",
   "waterSoundExit": "Exit sound",
+  "waterSpeed": "Wave speed",
+  "waterSurfaceMove": "Surface movement",
   "waterUnderView": "Underwater view distance",
+  "waterWaveMove": "Wave amplitude",
   "west": "West"
 }

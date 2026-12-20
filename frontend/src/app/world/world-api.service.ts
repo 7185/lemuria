@@ -4,7 +4,8 @@ import {inject, Service} from '@angular/core'
 import {map} from 'rxjs'
 import type {LightData} from './lighting.service'
 import type {SkyData} from './sky.service'
-import type {TerrainData, WaterData} from './terrain.service'
+import type {TerrainData} from './terrain.service'
+import type {WaterData} from './water.service'
 import {environment} from '../../environments/environment'
 
 export interface WorldSummary {

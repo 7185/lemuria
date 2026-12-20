@@ -253,6 +253,36 @@
           />
         </mat-form-field>
         <mat-form-field appearance="outline">
+          <mat-label>{{ t('waterWaveMove') }}</mat-label>
+          <input
+            matInput
+            type="number"
+            step="0.1"
+            [ngModel]="waterWaveMove()"
+            (ngModelChange)="waterWaveMove.set($event); updateWater()"
+          />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ t('waterSurfaceMove') }}</mat-label>
+          <input
+            matInput
+            type="number"
+            step="0.1"
+            [ngModel]="waterSurfaceMove()"
+            (ngModelChange)="waterSurfaceMove.set($event); updateWater()"
+          />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ t('waterSpeed') }}</mat-label>
+          <input
+            matInput
+            type="number"
+            step="0.1"
+            [ngModel]="waterSpeed()"
+            (ngModelChange)="waterSpeed.set($event); updateWater()"
+          />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
           <mat-label>{{ t('waterUnderView') }}</mat-label>
           <input
             matInput
