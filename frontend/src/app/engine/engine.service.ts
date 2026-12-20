@@ -97,6 +97,7 @@ export class EngineService {
   private scene: Scene
   private hoveredObject: Group
   private player = new Player(this.inputSysSvc)
+  readonly inWater = this.player.inWater.asReadonly()
   private remoteUsers = new RemoteUsers(this.userSvc)
 
   private frameId: number = null

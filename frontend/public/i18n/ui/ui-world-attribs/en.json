@@ -31,6 +31,8 @@
   "topTexture": "Top texture",
   "water": "Water",
   "waterLevel": "Water Level",
+  "waterSoundEnter": "Enter sound",
+  "waterSoundExit": "Exit sound",
   "waterUnderView": "Underwater view distance",
   "west": "West"
 }

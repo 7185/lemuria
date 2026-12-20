@@ -31,6 +31,8 @@
   "topTexture": "Texture de la surface",
   "water": "Eau",
   "waterLevel": "Niveau de l'eau (altitude)",
+  "waterSoundEnter": "Son d'entrée",
+  "waterSoundExit": "Son de sortie",
   "waterUnderView": "Visibilité max. sous l'eau",
   "west": "Ouest"
 }

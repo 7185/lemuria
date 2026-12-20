@@ -62,6 +62,8 @@ export class World {
     texture_bottom?: string
     enabled?: boolean
     under_view?: number
+    sound_enter?: string
+    sound_exit?: string
   }
 
   constructor(params: World = {}) {
@@ -100,7 +102,9 @@ export class World {
       offset: -1,
       texture_bottom: '',
       enabled: false,
-      under_view: 120
+      under_view: 120,
+      sound_enter: '',
+      sound_exit: ''
     }
     Object.assign(this, params, {
       light: Object.assign(this.light, params.light),

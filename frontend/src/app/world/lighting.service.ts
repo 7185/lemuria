@@ -132,14 +132,17 @@ export class LightingService {
     if (this.pointLights.length === 0) {
       return
     }
+    for (const slot of this.nearestLights) {
+      if (slot.obj?.userData.coronaObj != null) {
+        slot.obj.userData.coronaObj.material.opacity = 1
+      }
+      slot.obj = null
+    }
     if (litObjects.size === 0) {
       for (const light of this.pointLights) {
         if (light.intensity !== 0) {
           light.intensity = 0
         }
-      }
-      for (const slot of this.nearestLights) {
-        slot.obj = null
       }
       return
     }

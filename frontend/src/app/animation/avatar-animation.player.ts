@@ -298,6 +298,12 @@ export class AvatarAnimationPlayer {
       this.currentStepState.current *= ratio
       this.currentStepState.frameRate = threeSequence.frameRate
       this.currentStepState.total = threeSequence.frames.length
+      if (
+        loop &&
+        this.currentStepState.current >= this.currentStepState.total
+      ) {
+        this.currentStepState.current %= this.currentStepState.total
+      }
     }
 
     const {rootJointTag} = threeSequence
@@ -311,7 +317,9 @@ export class AvatarAnimationPlayer {
 
     this.isReset = false
     this.lastPlayedFrame.joints = frame.joints
-    if (!updateLocation) {
+    if (updateLocation) {
+      this.lastPlayedFrame.location.copy(frame.location)
+    } else {
       this.lastPlayedFrame.location.set(0, 0, 0)
     }
 

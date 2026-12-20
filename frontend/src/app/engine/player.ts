@@ -132,7 +132,6 @@ export class Player {
     } else {
       this.applyControls(deltaSinceLastFrame, cameraDirection, reverse)
     }
-    this.entity.updateMatrixWorld()
 
     const boxHeight: number = this.collider?.boxHeight
 
@@ -210,6 +209,7 @@ export class Player {
       this.position.copy(this.tmpNewPosition)
     }
 
+    this.entity.updateMatrixWorld()
     this.collider?.copyPos(this.position)
     this.collider?.colliderBox?.position.set(
       this.position.x,

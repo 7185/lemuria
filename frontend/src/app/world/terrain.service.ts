@@ -22,6 +22,7 @@ import {
 import {BVHHelper} from 'three-mesh-bvh'
 import type {PropCtl} from '../engine/build.service'
 import {environment} from '../../environments/environment'
+import {AudioService} from '../engine/audio.service'
 import {BuildService} from '../engine/build.service'
 import {EngineService} from '../engine/engine.service'
 import {SettingsService} from '../settings/settings.service'
@@ -29,6 +30,7 @@ import {COLORS, TERRAIN_HOLE_FLAG, TERRAIN_PAGE_SIZE} from '../utils/constants'
 import {disposeMaterial} from '../utils/three'
 import {rgbToHex} from '../utils/utils'
 import {LightingService} from './lighting.service'
+import {MediaProxyService} from './media-proxy.service'
 import {PropService} from './prop.service'
 import {WorldApiService} from './world-api.service'
 
@@ -40,6 +42,8 @@ export interface WaterData {
   texture_bottom?: string
   texture_top?: string
   under_view?: number
+  sound_enter?: string
+  sound_exit?: string
 }
 
 export interface TerrainData {
@@ -55,6 +59,8 @@ export interface WaterState {
   textureBottom: string
   textureTop: string
   underView: number
+  soundEnter: string
+  soundExit: string
 }
 
 const defaultTerrainState: TerrainData = {enabled: false, offset: 0}
@@ -65,7 +71,9 @@ const defaultWaterState: WaterState = {
   opacity: 128,
   textureBottom: '',
   textureTop: '',
-  underView: 120
+  underView: 120,
+  soundEnter: '',
+  soundExit: ''
 }
 
 interface CopiedCell {
@@ -83,13 +91,16 @@ export class TerrainService {
   private terrain: Group | null = null
   private water: Group | null = null
   private readonly worldApi = inject(WorldApiService)
+  private readonly audioSvc = inject(AudioService)
   private readonly buildSvc = inject(BuildService)
   private readonly engineSvc = inject(EngineService)
   private readonly lightingSvc = inject(LightingService)
+  private readonly mediaProxy = inject(MediaProxyService)
   private readonly propSvc = inject(PropService)
   private readonly settings = inject(SettingsService)
   private copiedCell: CopiedCell | null = null
   private textureFiltering = true
+  private wasInWater = false
   private textureLoader = new ImageBitmapLoader().setOptions({
     imageOrientation: 'flipY'
   })
@@ -125,6 +136,26 @@ export class TerrainService {
       for (const texture of textures) {
         this.applyTextureFiltering(texture)
       }
+    })
+    effect(() => {
+      const inWater = this.engineSvc.inWater()
+      if (inWater === this.wasInWater) {
+        return
+      }
+      this.wasInWater = inWater
+      const water = this.waterState()
+      const sound = water.enabled
+        ? inWater
+          ? water.soundEnter
+          : water.soundExit
+        : ''
+      if (!sound) {
+        return
+      }
+      const file = /\.[a-z0-9]+$/i.test(sound) ? sound : `${sound}.wav`
+      this.mediaProxy.loadAudio(file, this.propSvc.audioPath, (buf) =>
+        this.audioSvc.playNoise(buf)
+      )
     })
   }
 
@@ -201,7 +232,9 @@ export class TerrainService {
       opacity,
       textureBottom: water.texture_bottom || '',
       textureTop: water.texture_top || '',
-      underView
+      underView,
+      soundEnter: water.sound_enter || '',
+      soundExit: water.sound_exit || ''
     })
     for (const mat of [
       ...this.waterTopMaterials,

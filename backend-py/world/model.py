@@ -76,7 +76,9 @@ class World:
             "offset": -1,
             "texture_bottom": "",
             "enabled": False,
-            "under_view": 120
+            "under_view": 120,
+            "sound_enter": "",
+            "sound_exit": ""
         }
 
     @db_required

@@ -80,6 +80,8 @@ export class UiWorldAttribsComponent {
   protected waterLevel = signal(this.terrainSvc.waterState().offset)
   protected waterOpacity = signal(this.terrainSvc.waterState().opacity)
   protected waterUnderView = signal(this.terrainSvc.waterState().underView)
+  protected waterSoundEnter = signal(this.terrainSvc.waterState().soundEnter)
+  protected waterSoundExit = signal(this.terrainSvc.waterState().soundExit)
 
   constructor() {
     effect(() => {
@@ -131,7 +133,9 @@ export class UiWorldAttribsComponent {
       opacity: this.waterOpacity(),
       texture_bottom: this.waterTextureBottom(),
       texture_top: this.waterTextureTop(),
-      under_view: this.waterUnderView()
+      under_view: this.waterUnderView(),
+      sound_enter: this.waterSoundEnter(),
+      sound_exit: this.waterSoundExit()
     })
     if (wasDisabled && this.water()) {
       const pos = this.engineSvc.playerPosition()

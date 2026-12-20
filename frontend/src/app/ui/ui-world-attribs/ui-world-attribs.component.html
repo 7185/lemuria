@@ -261,6 +261,24 @@
             (ngModelChange)="waterUnderView.set($event); updateWater()"
           />
         </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ t('waterSoundEnter') }}</mat-label>
+          <input
+            matInput
+            type="text"
+            [ngModel]="waterSoundEnter()"
+            (ngModelChange)="waterSoundEnter.set($event); updateWater()"
+          />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ t('waterSoundExit') }}</mat-label>
+          <input
+            matInput
+            type="text"
+            [ngModel]="waterSoundExit()"
+            (ngModelChange)="waterSoundExit.set($event); updateWater()"
+          />
+        </mat-form-field>
       </div>
     </mat-tab>
   </mat-tab-group>

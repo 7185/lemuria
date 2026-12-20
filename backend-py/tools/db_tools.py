@@ -78,6 +78,8 @@ world_attr = {
     130: 'terrain.ambient',
     131: 'terrain.diffuse',
     132: 'water.under_view',
+    134: 'water.sound_enter',
+    135: 'water.sound_exit',
     141: 'terrain.offset'
 }
 
