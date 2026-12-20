@@ -1,7 +1,7 @@
 import type {HttpResponse} from '@angular/common/http'
 import type {Observable} from 'rxjs'
 import {HttpClient} from '@angular/common/http'
-import {computed, inject, Service, signal} from '@angular/core'
+import {inject, Service, signal} from '@angular/core'
 import {Router} from '@angular/router'
 import {catchError, EMPTY, finalize, shareReplay, tap, throwError} from 'rxjs'
 import {environment} from '../../environments/environment'
@@ -13,12 +13,15 @@ export class AuthService {
   private readonly http = inject(HttpClient)
   private baseUrl = environment.url.server
   private userLogged = signal<User>(new User())
-  isLogged = computed(() => Math.floor(Date.now() / 1000) < this.#expiration())
 
   private readonly router = inject(Router)
   private readonly settings = inject(SettingsService)
   private renewObs: Observable<unknown> | null = null
   #expiration = signal(this.settings.get('expiration') ?? 0)
+
+  isLogged(): boolean {
+    return Math.floor(Date.now() / 1000) < this.#expiration()
+  }
 
   set expiration(value: number) {
     this.#expiration.set(value)

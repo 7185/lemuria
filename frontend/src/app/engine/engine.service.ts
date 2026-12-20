@@ -285,8 +285,10 @@ export class EngineService {
     this.pointerDirty = true
     // Children is a dynamic iterable, we need a copy to get all of them
     for (const chunk of [...this.objectsNode.children]) {
+      const chunkGroup = (chunk as LOD).levels[0]?.object as Group | undefined
+      chunkGroup?.userData.bvhUpdate?.complete()
       this.removeObject(chunk as Group)
-      ;((chunk as LOD).levels[0]?.object as Group)?.clear()
+      chunkGroup?.clear()
     }
     this.chunkLODMap.clear()
     this.sprites.clear()
@@ -436,9 +438,8 @@ export class EngineService {
 
   removeObject(group: Group) {
     this.buildSvc.deselectProp(group)
-    this.propActionSvc.hideProp(group)
+    this.propActionSvc.disposeProp(group)
     this.handleHiddenProp(group)
-    disposeGroupMaterials(group, true)
 
     const chunk = group.parent as Group
     chunk.remove(group)
@@ -677,10 +678,7 @@ export class EngineService {
       this.bumpedObjects.delete(group)
       delete group.userData.bumpBox
     }
-    if (
-      (group.userData.notSolid === true || isAnimated !== wasAnimated) &&
-      group.parent?.parent?.visible
-    ) {
+    if (isAnimated !== wasAnimated && group.parent?.parent?.visible) {
       // Regenerate boundsTree
       group.parent.userData.bvhUpdate.next()
     }
@@ -1007,7 +1005,6 @@ export class EngineService {
     this.player.inWater.set(this.water?.position.y >= this.cameraPosition.y)
 
     this.skySvc.scene.position.copy(this.player.position)
-    this.lightingSvc.updateDirLight(this.player.position)
 
     if (++this.coronaFrameCount % 3 === 0 && this.coronaObjects.size > 0) {
       // Skip some frames because this causes heavy

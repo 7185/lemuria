@@ -102,6 +102,7 @@ export class WorldService {
 
   private readonly maxActiveChunks = 3
   private chunkSubs = new Set<Subscription>()
+  private worldLoadSub: Subscription | null = null
   private pendingChunks: [number, number][] = []
   private lastDir = {x: 0, z: -1}
   private yieldPromise: Promise<void> | null = null
@@ -173,10 +174,13 @@ export class WorldService {
         }
 
         this.cancelChunkLoading()
-        this.worldApi.getWorld(targetWorld.id).subscribe((w) => {
-          this.teleportSvc.teleportFrom(this.worldName, currentPos, isNew)
-          this.setWorld(w, position)
-        })
+        this.worldLoadSub?.unsubscribe()
+        this.worldLoadSub = this.worldApi
+          .getWorld(targetWorld.id)
+          .subscribe((w) => {
+            this.teleportSvc.teleportFrom(this.worldName, currentPos, isNew)
+            this.setWorld(w, position)
+          })
       }
     )
 
@@ -327,7 +331,7 @@ export class WorldService {
     this.worldId.set(0)
     this.worldName = 'Nowhere'
     this.worldEntry = null
-    this.propSvc.path.set('')
+    this.propSvc.setPath('')
     this.propSvc.cleanCache()
     this.anmSvc.cleanCache()
     this.terrainSvc.setTerrain(null)
@@ -782,6 +786,12 @@ export class WorldService {
       this.engineSvc.updateBoundingBox()
     }
     this.autoUpdateChunks(entryPoint)
+    this.terrainSvc.getTerrainPages(
+      entryPoint.x,
+      entryPoint.z,
+      1,
+      this.worldId()
+    )
   }
 
   /**
@@ -813,7 +823,7 @@ export class WorldService {
     for (const user of [...this.engineSvc.users()]) {
       this.engineSvc.removeUser(user)
     }
-    this.propSvc.path.set(world.path)
+    this.propSvc.setPath(world.path)
     this.worldId.set(world.id)
     this.worldName = world.name
     this.worldEntry = world.entry ?? null

@@ -241,15 +241,12 @@ export class SkyService {
         if (skyboxGroup.parent !== this.skyNode) {
           return
         }
-        const skyboxRwx = s.clone()
-        const center = new Box3()
-          .setFromObject(skyboxRwx)
-          .getCenter(new Vector3())
-        skyboxRwx.position.set(0, -center.y, 0)
-        skyboxRwx.traverse((child) => {
+        const center = new Box3().setFromObject(s).getCenter(new Vector3())
+        s.position.set(0, -center.y, 0)
+        s.traverse((child) => {
           child.renderOrder = 1
         })
-        skyboxGroup.add(skyboxRwx)
+        skyboxGroup.add(s)
       })
     }
   }

@@ -254,7 +254,6 @@ export class TerrainService {
         bitmap.width === 0 ||
         bitmap.height === 0
       ) {
-        bitmap?.close()
         return
       }
       material.map?.dispose()

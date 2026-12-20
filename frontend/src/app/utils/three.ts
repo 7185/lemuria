@@ -27,6 +27,40 @@ export const getObjectsByUserData = (
 }
 
 /**
+ * Check whether an object or any ancestor up to root carries the given RWX clump tag
+ */
+export const hasClumpTag = (
+  child: Object3D,
+  root: Object3D,
+  tag: number
+): boolean => {
+  let node: Object3D | null = child
+  while (node != null) {
+    if (node.userData.rwx?.tag === tag) {
+      return true
+    }
+    if (node === root) {
+      break
+    }
+    node = node.parent
+  }
+  return false
+}
+
+/**
+ * Check whether any node in the subtree carries an RWX clump tag
+ */
+export const hasAnyClumpTag = (root: Object3D): boolean => {
+  let found = false
+  root.traverse((child: Object3D) => {
+    if (!found && child.userData.rwx?.tag) {
+      found = true
+    }
+  })
+  return found
+}
+
+/**
  * Dispose the material and its textures
  * @param material Material to dispose of
  * @param ownedOnly When true, only dispose per-instance materials marked with userData.owned

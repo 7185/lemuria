@@ -1,5 +1,5 @@
 import type {Material, Object3D} from 'three'
-import {computed, effect, inject, Service, signal} from '@angular/core'
+import {effect, inject, Service, signal} from '@angular/core'
 import RWXLoader, {flattenGroup, RWXMaterialManager} from '@lemuria/rwx-loader'
 import * as fflate from 'fflate'
 import {map, Observable, shareReplay} from 'rxjs'
@@ -19,7 +19,8 @@ import {COLORS} from '../utils/constants'
 import {
   disposeGroupGeometries,
   disposeGroupMaterials,
-  disposeMaterial
+  disposeMaterial,
+  hasAnyClumpTag
 } from '../utils/three'
 import {modelName} from '../utils/utils'
 
@@ -28,8 +29,8 @@ export class PropService {
   private readonly settings = inject(SettingsService)
   path = signal('')
   rwxMaterialManager: RWXMaterialManager
-  audioPath = computed(() => `${this.path()}/sounds`)
-  resPath = computed(() => `${this.path()}/textures`)
+  audioPath = ''
+  resPath = ''
   private unknown = this.createUnknownProp()
   private rwxPropLoader = new RWXLoader(new LoadingManager())
   private basicLoader = new RWXLoader(new LoadingManager())
@@ -53,15 +54,16 @@ export class PropService {
       this.basicLoader.setForceTextureFiltering(filtering)
       this.rwxMaterialManager.setTextureFiltering(filtering)
     })
+  }
 
-    effect(() => {
-      const resPath = this.resPath()
-      const rwxPath = `${this.path()}/rwx`
-
-      this.rwxMaterialManager.folder = resPath
-      this.basicLoader.setPath(rwxPath).setResourcePath(resPath)
-      this.rwxPropLoader.setPath(rwxPath).setResourcePath(resPath)
-    })
+  setPath(path: string) {
+    this.path.set(path)
+    this.audioPath = `${path}/sounds`
+    this.resPath = `${path}/textures`
+    const rwxPath = `${path}/rwx`
+    this.rwxMaterialManager.folder = this.resPath
+    this.basicLoader.setPath(rwxPath).setResourcePath(this.resPath)
+    this.rwxPropLoader.setPath(rwxPath).setResourcePath(this.resPath)
   }
 
   loadModel(name: string, basic = false): Observable<Group> {
@@ -160,14 +162,10 @@ export class PropService {
         name,
         (loaded) => {
           // We flatten everything except RWX with tags (usually avatars)
-          let hasTag = false
-          loaded.traverse((child) => {
-            if (child.userData.rwx?.tag) {
-              hasTag = true
-            }
-          })
           const rwx = (
-            !hasTag && loaded instanceof Group ? flattenGroup(loaded) : loaded
+            !hasAnyClumpTag(loaded) && loaded instanceof Group
+              ? flattenGroup(loaded)
+              : loaded
           ) as Group
           this.setRwxBounds(rwx)
           this.disposableModels.add({rwx, basic: loaderType !== 'prop'})

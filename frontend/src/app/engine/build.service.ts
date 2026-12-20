@@ -17,7 +17,7 @@ import {
   Vector3
 } from 'three'
 import {COLORS, TERRAIN_HOLE_FLAG, TERRAIN_PAGE_SIZE} from '../utils/constants'
-import {disposeGroupMaterials, X_AXIS, Y_AXIS, Z_AXIS} from '../utils/three'
+import {X_AXIS, Y_AXIS, Z_AXIS} from '../utils/three'
 import {modelName} from '../utils/utils'
 import {PropActionService} from '../world/prop-action.service'
 import {PropService} from '../world/prop.service'
@@ -429,6 +429,13 @@ export class BuildService {
   private cloneProp(orig: Group): Group {
     const savedUserData = orig.userData
     const corona = savedUserData.coronaObj as Object3D | undefined
+    const savedOrigMaterials = new Map<Object3D, unknown>()
+    orig.traverse((child: Object3D) => {
+      if (child !== orig && child.userData.origMaterial != null) {
+        savedOrigMaterials.set(child, child.userData.origMaterial)
+        delete child.userData.origMaterial
+      }
+    })
     orig.userData = {}
     corona?.removeFromParent()
     try {
@@ -443,6 +450,9 @@ export class BuildService {
           ? {...savedUserData.boxCenter}
           : undefined,
         rwx: savedUserData.rwx ? {...savedUserData.rwx} : undefined,
+        taggedMaterials: savedUserData.taggedMaterials
+          ? structuredClone(savedUserData.taggedMaterials)
+          : undefined,
         isError: savedUserData.isError,
         posOrig: savedUserData.posOrig?.clone(),
         rotOrig: savedUserData.rotOrig?.clone()
@@ -457,6 +467,9 @@ export class BuildService {
       return clone
     } finally {
       orig.userData = savedUserData
+      for (const [child, mat] of savedOrigMaterials) {
+        child.userData.origMaterial = mat
+      }
       if (corona != null) {
         orig.add(corona)
       }
@@ -556,8 +569,7 @@ export class BuildService {
     const chunk = prop.parent
     chunk.remove(prop)
     chunk.add(newProp)
-    this.propActionSvc.hideProp(prop)
-    disposeGroupMaterials(prop, true)
+    this.propActionSvc.disposeProp(prop)
     this.propChanged.next({oldProp: prop, newProp})
     return newProp
   }

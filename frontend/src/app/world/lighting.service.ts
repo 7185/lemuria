@@ -1,4 +1,3 @@
-import type {Vector3Like} from 'three'
 import {effect, Service, signal} from '@angular/core'
 import {
   AmbientLight,
@@ -53,6 +52,7 @@ export class LightingService {
 
     this.dirLight = new DirectionalLight(COLORS.white, 2)
     this.dirLight.name = 'dirLight'
+    this.dirLight.position.set(0, 0, 0)
     this.dirLight.target = this.dirLightTargetObj
 
     this.group.add(this.light, this.dirLightTargetObj, this.dirLight)
@@ -119,14 +119,6 @@ export class LightingService {
   reset() {
     this.worldFog.set({color: COLORS.navy, near: 0, far: 120, enabled: false})
     this.waterFog.set({color: COLORS.cyan, far: 120, enabled: false})
-  }
-
-  updateDirLight(playerPos: Vector3Like) {
-    this.dirLight.position.set(
-      -50 + playerPos.x,
-      80 + playerPos.y,
-      10 + playerPos.z
-    )
   }
 
   updatePointLights(playerPos: Vector3, litObjects: Set<Group>) {

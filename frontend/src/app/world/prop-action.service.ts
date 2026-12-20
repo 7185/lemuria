@@ -1,6 +1,7 @@
 import type {ActionTrigger, ParsedActionCommand} from '@lemuria/action-parser'
 import type {Observable, Subscription} from 'rxjs'
 import type {
+  Group,
   LineBasicMaterial,
   Material,
   MeshPhongMaterial,
@@ -16,7 +17,6 @@ import {
 import {forkJoin, interval, of, Subject, take, tap} from 'rxjs'
 import {
   AdditiveBlending,
-  Group,
   LineSegments,
   Mesh,
   RepeatWrapping,
@@ -28,7 +28,11 @@ import {
 import {AudioService} from '../engine/audio.service'
 import {TeleportService} from '../engine/teleport.service'
 import {COLORS} from '../utils/constants'
-import {disposeMaterial, getObjectsByUserData} from '../utils/three'
+import {
+  disposeMaterial,
+  getObjectsByUserData,
+  hasClumpTag
+} from '../utils/three'
 import {posToStringYaw, rgbToHex, stripExt} from '../utils/utils'
 import {WorkerService} from '../worker/worker.service'
 import {MediaProxyService} from './media-proxy.service'
@@ -81,6 +85,24 @@ export class PropActionService {
     if (prop.userData.name != null) {
       delete prop.userData.name
     }
+  }
+
+  disposeProp(prop: Group) {
+    this.hideProp(prop)
+    prop.traverse((child: Object3D) => {
+      if (
+        child instanceof Mesh ||
+        child instanceof LineSegments ||
+        child instanceof Sprite
+      ) {
+        const mats = Array.isArray(child.material)
+          ? child.material
+          : [child.material]
+        for (const m of mats) {
+          this.disposePropMaterial(m)
+        }
+      }
+    })
   }
 
   stopAllAnimations() {
@@ -252,7 +274,13 @@ export class PropActionService {
           break
         case 'solid':
           this.applyToTargets(prop, cmd.targetName, (target) => {
-            target.userData.notSolid = !cmd.value
+            const notSolid = !cmd.value
+            if (Boolean(target.userData.notSolid) !== notSolid) {
+              target.userData.notSolid = notSolid
+              if (target.parent?.parent?.visible) {
+                target.parent.userData.bvhUpdate?.next()
+              }
+            }
           })
           break
         case 'visible':
@@ -498,7 +526,7 @@ export class PropActionService {
     }
     this.mediaProxy.loadImage(
       url,
-      this.propSvc.resPath(),
+      this.propSvc.resPath,
       (picture) => this.pictureToProp(prop, picture),
       prop.userData.date
     )
@@ -554,7 +582,6 @@ export class PropActionService {
    */
   private pictureToProp(prop: Group, bitmap: ImageBitmap) {
     if (prop.parent == null) {
-      bitmap.close()
       return
     }
     const picture = new Texture(bitmap)
@@ -617,13 +644,9 @@ export class PropActionService {
     color: {r: number; g: number; b: number} | null = null
   ): Observable<unknown> {
     const promises: Promise<unknown>[] = []
-    let currentTag = null
+    const tagNum = tag != null ? +tag : null
     prop.traverse((child: Object3D) => {
-      if (tag && child instanceof Group) {
-        currentTag = child.parent.userData.rwx?.tag
-        return
-      }
-      if (tag && currentTag !== +tag) {
+      if (tagNum != null && !hasClumpTag(child, prop, tagNum)) {
         return
       }
       if (child instanceof Mesh) {
@@ -701,13 +724,12 @@ export class PropActionService {
     }`
     const size = prop.userData.corona?.size / 100 || 1
     const color = prop.userData.light?.color ?? COLORS.white
-    this.mediaProxy.loadImage(textureName, this.propSvc.resPath(), (bitmap) => {
+    this.mediaProxy.loadImage(textureName, this.propSvc.resPath, (bitmap) => {
       if (
         prop.parent == null ||
         prop.userData.corona == null ||
         prop.userData.coronaObj != null
       ) {
-        bitmap.close()
         return
       }
       const texture = new Texture(bitmap)
@@ -721,6 +743,7 @@ export class PropActionService {
           blending: AdditiveBlending,
           sizeAttenuation: false,
           depthTest: false,
+          depthWrite: false,
           userData: {owned: true}
         })
       )
@@ -740,7 +763,7 @@ export class PropActionService {
   private makeNoise(prop: Group, url: string) {
     this.mediaProxy.loadAudio(
       url,
-      this.propSvc.audioPath(),
+      this.propSvc.audioPath,
       (noise) => this.audioSvc.playNoise(noise),
       prop.userData.date
     )
@@ -756,7 +779,7 @@ export class PropActionService {
     this.audioSvc.bgUrl = prop.userData.sound
     this.mediaProxy.loadAudio(
       url,
-      this.propSvc.audioPath(),
+      this.propSvc.audioPath,
       (sound) => {
         if (this.audioSvc.bgUrl === prop.userData.sound) {
           this.audioSvc.playSound(sound, volume)
