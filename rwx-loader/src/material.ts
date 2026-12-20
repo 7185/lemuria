@@ -219,7 +219,7 @@ function loadCachedTexture(
   let promise = textureMap.get(cacheKey)
   if (promise === undefined) {
     promise = createPromise().then((texture) => {
-      if (!texture) {
+      if (!texture && textureMap.get(cacheKey) === promise) {
         textureMap.delete(cacheKey)
       }
       return texture
@@ -273,13 +273,13 @@ export function applyTextureToMat(
     ? textureName
     : `${folder}/${textureName}${resolvedTextureExt}`
 
-  if (extRes && isAlphaExtensionRegex.test(extRes[2])) {
+  if (isAlphaExtensionRegex.test(extRes ? extRes[2] : textureExtension)) {
     threeMat.alphaTest = alphaTest
     threeMat.transparent = true
   }
 
   loadCachedTexture(
-    `tex_${texturePath}_${textureWrapping}_${textureFiltering}`,
+    `tex_${texturePath}_${textureWrapping}`,
     textureMap,
     loadingPromises,
     () =>
@@ -303,67 +303,66 @@ export function applyTextureToMat(
   )
 
   if (maskName != null) {
-    threeMat.alphaTest = alphaTest
-    threeMat.transparent = true
-
     const maskUrlRes = urlRegex.exec(maskName)
-    const maskExtRes = extensionRegex.exec(maskName)
-    const resolvedMaskExt = maskExtRes ? maskExtRes[2] : maskExtension
-    let maskBaseName = maskExtRes ? maskExtRes[1] : maskName
+    if (maskUrlRes && !allowURLs) {
+      console.error(
+        `Full URLs not allowed for texture and mask paths, skipping ${maskName}`
+      )
+    } else {
+      threeMat.alphaTest = alphaTest
+      threeMat.transparent = true
 
-    if (maskUrlRes) {
-      if (!allowURLs) {
-        console.error(
-          `Full URLs not allowed for texture and mask paths, skipping ${maskName}`
-        )
-        return
+      const maskExtRes = extensionRegex.exec(maskName)
+      const resolvedMaskExt = maskExtRes ? maskExtRes[2] : maskExtension
+      let maskBaseName = maskExtRes ? maskExtRes[1] : maskName
+      if (maskUrlRes) {
+        maskBaseName = maskBaseName.slice(maskBaseName.lastIndexOf('/') + 1)
       }
-      maskBaseName = maskBaseName.slice(maskBaseName.lastIndexOf('/') + 1)
-    }
 
-    const maskFilePath = maskUrlRes
-      ? maskName
-      : `${folder}/${maskBaseName}${resolvedMaskExt}`
+      const maskFilePath = maskUrlRes
+        ? maskName
+        : `${folder}/${maskBaseName}${resolvedMaskExt}`
 
-    loadCachedTexture(
-      `mask_${maskFilePath}_${textureWrapping}_${textureFiltering}`,
-      textureMap,
-      loadingPromises,
-      () => {
-        if (resolvedMaskExt.toLowerCase() === '.zip') {
-          return fflate != null
-            ? loadZipMask(
-                maskFilePath,
-                maskBaseName,
-                fflate,
-                textureWrapping,
-                textureFiltering,
-                animatedTextures
-              )
-            : Promise.resolve(null)
-        }
-        return loadBitmap(maskFilePath, (bitmap) =>
-          buildTexture(
-            bitmap,
-            textureWrapping,
-            LinearSRGBColorSpace,
-            textureFiltering,
-            animatedTextures
+      loadCachedTexture(
+        `mask_${maskFilePath}_${textureWrapping}`,
+        textureMap,
+        loadingPromises,
+        () => {
+          if (resolvedMaskExt.toLowerCase() === '.zip') {
+            return fflate != null
+              ? loadZipMask(
+                  maskFilePath,
+                  maskBaseName,
+                  fflate,
+                  textureWrapping,
+                  textureFiltering,
+                  animatedTextures
+                )
+              : Promise.resolve(null)
+          }
+          return loadBitmap(maskFilePath, (bitmap) =>
+            buildTexture(
+              bitmap,
+              textureWrapping,
+              LinearSRGBColorSpace,
+              textureFiltering,
+              animatedTextures
+            )
           )
-        )
-      },
-      (maskTexture) => {
-        threeMat.alphaMap = maskTexture
-        threeMat.needsUpdate = true
-        if (
-          maskTexture.userData.animation !== undefined &&
-          threeMat.userData.rwx
-        ) {
-          threeMat.userData.rwx.maskAnimation = maskTexture.userData
-            .animation as TextureAnimation
+        },
+        (maskTexture) => {
+          threeMat.alphaMap = maskTexture
+          threeMat.needsUpdate = true
+          if (
+            maskTexture.userData.animation !== undefined &&
+            threeMat.userData.rwx
+          ) {
+            threeMat.userData.rwx.maskAnimation = maskTexture.userData
+              .animation as TextureAnimation
+          }
         }
-      }
-    )
+      )
+    }
   }
 
   const normalPath = resolveOptionalTexturePath(
@@ -718,6 +717,7 @@ export class RWXMaterialManager {
       fflate: this.fflate,
       loadingPromises,
       alphaTest: 0,
+      textureFiltering: this.textureFiltering ?? true,
       allowURLs: false,
       textureMap: this.textureMap
     })

@@ -14,6 +14,7 @@ import {
   Texture
 } from 'three'
 import RWXLoader, {
+  applyTextureToMat,
   cloneMaterialWithTexture,
   firstClumpName,
   flattenGroup,
@@ -406,8 +407,8 @@ describe('RWXLoader', () => {
     const tex = new Texture()
     const mask = new Texture()
     const norm = new Texture()
-    mgr.textureMap.set('tex_a_1000_true', Promise.resolve(tex))
-    mgr.textureMap.set('mask_a_1000_true', Promise.resolve(mask))
+    mgr.textureMap.set('tex_a_1000', Promise.resolve(tex))
+    mgr.textureMap.set('mask_a_1000', Promise.resolve(mask))
     mgr.textureMap.set('norm_a_1000', Promise.resolve(norm))
 
     mgr.setTextureFiltering(false)
@@ -433,7 +434,7 @@ describe('RWXLoader', () => {
     const tex = new Texture()
     let resolveTex!: (t: Texture) => void
     mgr.textureMap.set(
-      'tex_/textures/brick.jpg_1000_true',
+      'tex_/textures/brick.jpg_1000',
       new Promise<Texture>((resolve) => {
         resolveTex = resolve
       })
@@ -674,5 +675,135 @@ describe('RWXLoader', () => {
 
     const loaded = await mgr.loadTexture('null')
     expect(loaded).toEqual({map: null, alphaMap: null})
+  })
+
+  it('splits quads along the shorter diagonal and flips winding on mirrored flattenGroup', () => {
+    // Diamond quad: AC is short (length 0.2), BD is long (length 2.0)
+    const quadRwx = `
+      ClumpBegin
+        Vertex 0 0.1 0
+        Vertex 1 0 0
+        Vertex 0 -0.1 0
+        Vertex -1 0 0
+        Quad 1 2 3 4
+      ClumpEnd
+    `
+    const quadMesh = parseSync(
+      new RWXLoader().setEnableTextures(false).setFlatten(true),
+      quadRwx
+    ) as Mesh
+    // Shorter diagonal AC (0-2) produces triangles (0,1,2) and (0,2,3)
+    expect(Array.from(quadMesh.geometry.getIndex()!.array)).toEqual([
+      0, 1, 2, 0, 2, 3
+    ])
+
+    // Negative scale on a Clump should keep outward (+Z) normal after flattenGroup
+    const mirrorRwx = `
+      Scale -1 1 1
+      ClumpBegin
+        Vertex 0 0 0
+        Vertex 1 0 0
+        Vertex 0 1 0
+        Triangle 1 2 3
+      ClumpEnd
+    `
+    const flatMirror = parseSync(
+      new RWXLoader().setEnableTextures(false).setFlatten(true),
+      mirrorRwx
+    ) as Mesh
+    const normals = flatMirror.geometry.getAttribute('normal')
+    expect(normals.getZ(0)).toBeGreaterThan(0.99)
+  })
+
+  it('rotates around arbitrary axes, tags polygons under vertex lighting, and avoids phantom materials', () => {
+    // Rotate 180 deg around diagonal axis (1, 1, 0): (1, 0, 0) -> (0, 1, 0)
+    const rotRwx = `
+      ClumpBegin
+        Rotate 1 1 0 180
+        Vertex 1 0 0
+        Vertex 0 1 0
+        Vertex 0 0 1
+        Triangle 1 2 3
+      ClumpEnd
+    `
+    const rotMesh = parseSync(
+      new RWXLoader().setEnableTextures(false).setFlatten(true),
+      rotRwx
+    ) as Mesh
+    const pos = rotMesh.geometry.getAttribute('position')
+    expect(pos.getX(0)).toBeCloseTo(0)
+    expect(pos.getY(0)).toBeCloseTo(10)
+    expect(pos.getZ(0)).toBeCloseTo(0)
+
+    // Tagged polygon under LightSampling Vertex should tag the actual rendered material with no phantom extra
+    const polyRwx = `
+      ClumpBegin
+        LightSampling Vertex
+        Vertex 0 0 0
+        Vertex 1 0 0
+        Vertex 1 1 0
+        Vertex 0 1 0
+        Vertex 0.5 1.5 0
+        Polygon 5 1 2 3 4 5 tag 200
+      ClumpEnd
+    `
+    const polyMesh = parseSync(
+      new RWXLoader().setEnableTextures(false).setFlatten(true),
+      polyRwx
+    ) as Mesh
+    expect(polyMesh.material as MeshPhongMaterial[]).toHaveLength(1)
+    expect(polyMesh.userData.taggedMaterials['200']).toEqual([0])
+  })
+
+  it('produces monotonic V UVs on Hemisphere and Sphere and handles dots in paths', () => {
+    const rwx = `
+      ClumpBegin
+        Hemisphere 1 3
+      ClumpEnd
+      ClumpBegin
+        Sphere 1 3
+      ClumpEnd
+    `
+    const root = parseSync(
+      new RWXLoader().setEnableTextures(false),
+      rwx
+    ) as Group
+    const meshes: Mesh[] = []
+    root.traverse((c) => {
+      if (c instanceof Mesh) meshes.push(c)
+    })
+    expect(meshes).toHaveLength(2)
+    for (const m of meshes) {
+      const uv = m.geometry.getAttribute('uv')
+      for (let i = 0; i < uv.count; i++) {
+        expect(uv.getY(i)).toBeGreaterThanOrEqual(0)
+        expect(uv.getY(i)).toBeLessThanOrEqual(1)
+      }
+      // Last vertex (north pole) has v = 0, first vertex (base / south pole) has v = 1
+      expect(uv.getY(0)).toBeCloseTo(1)
+      expect(uv.getY(uv.count - 1)).toBeCloseTo(0)
+    }
+
+    // Rejected mask URL must not mark material transparent or skip normal map
+    const mgr = new RWXMaterialManager('/textures', {allowURLs: false})
+    const normTex = new Texture()
+    mgr.textureMap.set('norm_/textures/n1.jpg', Promise.resolve(normTex))
+    const target: {
+      map?: Texture | null
+      alphaMap?: Texture | null
+      normalMap?: Texture | null
+      transparent?: boolean
+      userData: Record<string, unknown>
+    } = {transparent: false, userData: {rwx: {}}}
+    const loadingPromises: Promise<Texture | null>[] = []
+    applyTextureToMat(target, '/textures', 'dir.v1/wall', {
+      maskName: 'https://evil.example/mask.zip',
+      normalName: 'n1',
+      allowURLs: false,
+      loadingPromises,
+      textureMap: mgr.textureMap
+    })
+    expect(target.transparent).toBe(false)
+    expect(mgr.textureMap.has('tex_/textures/dir.v1/wall.jpg_1000')).toBe(true)
   })
 })

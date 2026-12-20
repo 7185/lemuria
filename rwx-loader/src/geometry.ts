@@ -22,10 +22,6 @@ const _bUV = new Vector2()
 const _cUV = new Vector2()
 
 export function clearGeometry(ctx: ParseContext): void {
-  if (ctx.currentBufferFaceCount > 0) {
-    commitBufferGeometryGroup(ctx)
-  }
-
   ctx.currentBufferGeometry = new BufferGeometry()
   ctx.currentBufferVertices = []
   ctx.currentBufferUVs = []
@@ -139,10 +135,11 @@ export function makeMeshToCurrentGroup(ctx: ParseContext): void {
   ctx.wireframeBuckets.clear()
 
   if (ctx.currentBufferFaceCount > 0) {
-    commitBufferGeometryGroup(ctx)
+    commitBufferGeometryGroup(ctx, true)
   }
 
   if (ctx.currentBufferFaces.length === 0) {
+    ctx.taggedMaterials = {}
     return
   }
 
@@ -175,7 +172,7 @@ export function makeMeshToCurrentGroup(ctx: ParseContext): void {
   ctx.taggedMaterials = {}
 }
 
-function commitBufferGeometryGroup(ctx: ParseContext): void {
+function commitBufferGeometryGroup(ctx: ParseContext, flushOnly = false): void {
   if (ctx.currentBufferFaceCount > 0 && ctx.previousMaterialID !== null) {
     ctx.currentBufferGeometry.addGroup(
       ctx.currentBufferGroupFirstFaceID,
@@ -186,7 +183,9 @@ function commitBufferGeometryGroup(ctx: ParseContext): void {
 
   ctx.materialTracker.commitMaterials()
 
-  ctx.previousMaterialID = ctx.materialTracker.getCurrentMaterialID()
+  ctx.previousMaterialID = flushOnly
+    ? null
+    : ctx.materialTracker.getCurrentMaterialID()
   ctx.currentBufferGroupFirstFaceID += ctx.currentBufferFaceCount * 3
   ctx.currentBufferFaceCount = 0
 }
@@ -241,7 +240,7 @@ export function addQuad(
   const bdy = verts[b * 3 + 1] - verts[d * 3 + 1]
   const bdz = verts[b * 3 + 2] - verts[d * 3 + 2]
   const cutAC =
-    acx * acx + acy * acy + acz * acz > bdx * bdx + bdy * bdy + bdz * bdz
+    acx * acx + acy * acy + acz * acz < bdx * bdx + bdy * bdy + bdz * bdz
 
   ctx.currentBufferFaceCount += 2
 
@@ -293,7 +292,11 @@ export function addQuad(
   }
 }
 
-export function addPolygon(ctx: ParseContext, indices: number[]): void {
+export function addPolygon(
+  ctx: ParseContext,
+  indices: number[],
+  tag?: number
+): void {
   if (
     ctx.materialTracker.currentRWXMaterial.geometrysampling ===
     GeometrySampling.WIREFRAME
@@ -306,6 +309,10 @@ export function addPolygon(ctx: ParseContext, indices: number[]): void {
     ctx.materialTracker.currentRWXMaterial.lightsampling
   ctx.materialTracker.currentRWXMaterial.lightsampling = LightSampling.FACET
   ctx.materialTracker.cachedMaterialID = null
+
+  if (tag !== undefined) {
+    commitMaterialTag(ctx, tag)
+  }
 
   if (ctx.materialTracker.getCurrentMaterialID() !== ctx.previousMaterialID) {
     commitBufferGeometryGroup(ctx)
@@ -326,6 +333,9 @@ export function addPolygon(ctx: ParseContext, indices: number[]): void {
     )
   }
 
+  if (tag !== undefined) {
+    clearMaterialTag(ctx)
+  }
   ctx.materialTracker.currentRWXMaterial.lightsampling = previousLightSampling
   ctx.materialTracker.cachedMaterialID = null
 }
@@ -551,7 +561,7 @@ export function addHemisphere(ctx: ParseContext, r: number, n: number): void {
       nH * r,
       Math.cos(deltaRad * h) * r,
       nbSides,
-      nH
+      1 - nH
     )
     positions.push(...ringPos)
     uvs.push(...ringUvs)
@@ -570,7 +580,7 @@ export function addSphere(ctx: ParseContext, r: number, n: number): void {
   const nbSides = n * 4
   const deltaRad = Math.PI / (n * 2)
   const positions = [0, -r, 0]
-  const uvs = [0.5, 0]
+  const uvs = [0.5, 1]
   const index: number[] = []
 
   let prevRing = 1
@@ -580,7 +590,7 @@ export function addSphere(ctx: ParseContext, r: number, n: number): void {
       nH * r,
       Math.cos(deltaRad * h) * r,
       nbSides,
-      nH
+      (1 - nH) / 2
     )
     positions.push(...ringPos)
     uvs.push(...ringUvs)
@@ -644,6 +654,12 @@ export function loadCurrentTransform(ctx: ParseContext): void {
 }
 
 export function commitMaterialTag(ctx: ParseContext, tag: number): void {
+  if (
+    ctx.materialTracker.currentRWXMaterial.geometrysampling ===
+    GeometrySampling.WIREFRAME
+  ) {
+    return
+  }
   ctx.materialTracker.currentRWXMaterial.tag = tag
   ctx.materialTracker.cachedMaterialID = null
 

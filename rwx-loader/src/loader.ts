@@ -6,6 +6,7 @@ import {
   Loader,
   MathUtils,
   Matrix4,
+  Vector3,
   Vector4
 } from 'three'
 import type {FflateLike, ParseContext} from './types.ts'
@@ -47,6 +48,7 @@ import {
 } from './geometry.ts'
 import {RWXMaterialManager, RWXMaterialTracker} from './material.ts'
 
+const _tmpVec3 = new Vector3()
 const _tmpVec4 = new Vector4()
 const _tmpMat4 = new Matrix4()
 
@@ -385,13 +387,7 @@ export class RWXLoader extends Loader<Group | Mesh> {
               polyIDs.push(ids[i] - 1)
             }
             const tag = parseOptionalTag(parts, 2 + polyLen)
-            if (tag !== undefined) {
-              commitMaterialTag(ctx, tag)
-            }
-            addPolygon(ctx, polyIDs)
-            if (tag !== undefined) {
-              clearMaterialTag(ctx)
-            }
+            addPolygon(ctx, polyIDs, tag)
             break
           }
 
@@ -425,13 +421,14 @@ export class RWXLoader extends Loader<Group | Mesh> {
 
           case 'protobegin': {
             if (parts.length < 2) break
+            makeMeshToCurrentGroup(ctx)
             groupBeforeProto = ctx.currentGroup
             transformBeforeProto = ctx.currentTransform
             pushCurrentMaterial(ctx)
 
             const newGroup = new Group()
             newGroup.userData.rwx = {}
-            ctx.rwxPrototypes.set(parts[1], newGroup)
+            ctx.rwxPrototypes.set(parts[1].toLowerCase(), newGroup)
             ctx.currentTransform = new Matrix4()
             clearGeometry(ctx)
             ctx.currentGroup = newGroup
@@ -455,7 +452,7 @@ export class RWXLoader extends Loader<Group | Mesh> {
 
           case 'protoinstance': {
             if (parts.length < 2) break
-            const proto = ctx.rwxPrototypes.get(parts[1])?.clone()
+            const proto = ctx.rwxPrototypes.get(parts[1].toLowerCase())?.clone()
             if (proto != null) {
               proto.applyMatrix4(ctx.currentTransform)
               ctx.currentGroup.add(proto)
@@ -527,19 +524,13 @@ export class RWXLoader extends Loader<Group | Mesh> {
           case 'rotate': {
             const r = parseNums(parts, 4)
             if (!r) break
-            if (r[0]) {
+            _tmpVec3.set(r[0], r[1], r[2])
+            if (_tmpVec3.lengthSq() > 0) {
               ctx.currentTransform.multiply(
-                _tmpMat4.makeRotationX(MathUtils.degToRad(r[0] * r[3]))
-              )
-            }
-            if (r[1]) {
-              ctx.currentTransform.multiply(
-                _tmpMat4.makeRotationY(MathUtils.degToRad(r[1] * r[3]))
-              )
-            }
-            if (r[2]) {
-              ctx.currentTransform.multiply(
-                _tmpMat4.makeRotationZ(MathUtils.degToRad(r[2] * r[3]))
+                _tmpMat4.makeRotationAxis(
+                  _tmpVec3.normalize(),
+                  MathUtils.degToRad(r[3])
+                )
               )
             }
             break
@@ -762,6 +753,7 @@ export class RWXLoader extends Loader<Group | Mesh> {
       throw err
     }
 
+    makeMeshToCurrentGroup(ctx)
     ctx.materialTracker.clearCurrentMaterialList()
 
     if (this.waitFullLoad) {

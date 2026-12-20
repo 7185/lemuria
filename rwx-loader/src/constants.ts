@@ -35,7 +35,7 @@ export const defaultAlphaTest = 0.2
 export const defaultSurface: readonly [number, number, number] = [0.69, 0, 0]
 
 export const urlRegex = /^https?:\/\//i
-export const extensionRegex = /^(.*)(\.[^\\]+)$/i
+export const extensionRegex = /^(.*)(\.[^\\/]+)$/i
 export const isAlphaExtensionRegex = /^\.(tiff|png|webp|gif)$/i
 export const spacesRegex = / +/
 

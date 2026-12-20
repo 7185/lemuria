@@ -68,6 +68,27 @@ function mergeGeometryRecursive(
         }
       }
 
+      const flipWinding = _tmpMat4.determinant() < 0
+      const pushTriangles = (
+        bucket: number[],
+        start: number,
+        end: number
+      ): void => {
+        if (flipWinding) {
+          for (let k = start; k + 2 < end; k += 3) {
+            bucket.push(
+              geometryIndices[k] + vertexOffset,
+              geometryIndices[k + 2] + vertexOffset,
+              geometryIndices[k + 1] + vertexOffset
+            )
+          }
+        } else {
+          for (let k = start; k < end; k++) {
+            bucket.push(geometryIndices[k] + vertexOffset)
+          }
+        }
+      }
+
       if (Array.isArray(child.material)) {
         const localToGlobal: number[] = []
         for (const mat of child.material) {
@@ -100,16 +121,12 @@ function mergeGeometryRecursive(
           const bucket = ctx.materialBuckets[localToGlobal[matIdx]]
           if (bucket === undefined) continue
           const end = Math.min(g.start + g.count, geometryIndices.length)
-          for (let k = g.start; k < end; k++) {
-            bucket.push(geometryIndices[k] + vertexOffset)
-          }
+          pushTriangles(bucket, g.start, end)
         }
       } else {
         const bucket =
           ctx.materialBuckets[getOrAddMaterialIndex(ctx, child.material)]
-        for (let k = 0, l = geometryIndices.length; k < l; k++) {
-          bucket.push(geometryIndices[k] + vertexOffset)
-        }
+        pushTriangles(bucket, 0, geometryIndices.length)
       }
     } else if (child instanceof LineSegments) {
       const posAttr = child.geometry.getAttribute('position')
