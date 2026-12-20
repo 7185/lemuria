@@ -443,6 +443,7 @@ export function makeThreeMaterial(
 
   if (rwxMaterial.opacity < 1) {
     baseDict.transparent = true
+    baseDict.depthWrite = false
   }
 
   const textureFiltering =

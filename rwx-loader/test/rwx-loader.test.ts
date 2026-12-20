@@ -162,6 +162,8 @@ describe('RWXLoader', () => {
     const mat = (mesh.material as MeshBasicMaterial[])[0]
     expect(mat).toBeInstanceOf(MeshBasicMaterial)
     expect(mat.transparent).toBe(true)
+    expect(mat.depthWrite).toBe(false)
+    expect(mesh.renderOrder).toBe(1)
     expect(mat.opacity).toBeCloseTo(0.5)
     expect(mat.side).toBe(DoubleSide)
     expect(mat.userData.collision).toBe(false)
@@ -383,6 +385,8 @@ describe('RWXLoader', () => {
     const mats = mesh.material as MeshPhongMaterial[]
     expect(mats).toHaveLength(2)
 
+    expect(mats[0].transparent).toBe(true)
+    expect(mats[0].alphaTest).toBeGreaterThan(0)
     const texturedMat = mats[0].userData.rwx.material as RWXMaterial
     expect(texturedMat.texture).toBe('wall1')
     expect(texturedMat.mask).toBe('wall1m')

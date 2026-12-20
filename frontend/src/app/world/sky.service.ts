@@ -8,6 +8,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
+  Scene,
   SRGBColorSpace,
   Vector3
 } from 'three'
@@ -51,7 +52,7 @@ const defaultCloudLayer = (layer?: Partial<CloudLayer>): CloudLayer => ({
 export class SkyService {
   private readonly propSvc = inject(PropService)
 
-  readonly group = new Group()
+  readonly scene = new Scene()
   skybox = signal('')
   skyTop = signal(colorHexToStr(0))
   skyNorth = signal(colorHexToStr(0))
@@ -72,20 +73,19 @@ export class SkyService {
   private readonly cloudMeshes: Mesh[] = []
 
   constructor() {
-    this.group.scale.set(500, 500, 500)
-    this.group.name = 'skybox'
-    this.group.add(this.skyNode, this.cloudsGroup)
+    this.scene.scale.set(500, 500, 500)
+    this.scene.name = 'skybox'
+    this.scene.add(this.skyNode, this.cloudsGroup)
 
     for (let i = 0; i < 3; i++) {
       const mat = new MeshBasicMaterial({
         transparent: true,
         depthWrite: false,
-        fog: false,
         vertexColors: true
       })
       const mesh = new Mesh(this.cloudGeometry, mat)
       mesh.position.y = (2 - i) * 0.01
-      mesh.renderOrder = -4 + i
+      mesh.renderOrder = 2 + i
       mesh.visible = false
       this.cloudMeshes.push(mesh)
       this.cloudsGroup.add(mesh)
@@ -219,9 +219,8 @@ export class SkyService {
 
     octGeom.addGroup(0, octGeom.getIndex()!.count, 0)
     const octMesh = new Mesh(octGeom, [
-      new MeshBasicMaterial({vertexColors: true, depthWrite: false, fog: false})
+      new MeshBasicMaterial({vertexColors: true, depthWrite: false})
     ])
-    octMesh.renderOrder = -6
     skyboxGroup.add(octMesh)
 
     if (this.octMesh != null) {
@@ -248,7 +247,7 @@ export class SkyService {
           .getCenter(new Vector3())
         skyboxRwx.position.set(0, -center.y, 0)
         skyboxRwx.traverse((child) => {
-          child.renderOrder = -5
+          child.renderOrder = 1
         })
         skyboxGroup.add(skyboxRwx)
       })

@@ -197,6 +197,9 @@ export function flattenGroup(
   ctx.bufferGeometry.computeVertexNormals()
 
   const finalMesh = new Mesh(ctx.bufferGeometry, ctx.materials)
+  if (ctx.materials.some((m) => m.opacity < 1)) {
+    finalMesh.renderOrder = 1
+  }
   finalMesh.userData.rwx = group.userData.rwx
   finalMesh.userData.taggedMaterials = ctx.taggedMaterials
 

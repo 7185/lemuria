@@ -268,7 +268,7 @@ export class EngineService {
     this.cameras = [this.camera, this.thirdCamera, this.thirdFrontCamera]
     this.activeCamera = this.camera
 
-    this.worldNode.add(this.skySvc.group, this.lightingSvc.group)
+    this.worldNode.add(this.lightingSvc.group)
 
     this.scene.fog = this.lightingSvc.fog
 
@@ -305,7 +305,6 @@ export class EngineService {
     this.player.avatar.clear()
     delete this.player.avatar.userData.animationPlayer
     this.camera?.removeFromParent()
-    this.skySvc.group.removeFromParent()
     this.lightingSvc.group.removeFromParent()
     this.player.entity.removeFromParent()
     this.player.setPos({x: 0, y: 0, z: 0}, 0)
@@ -747,6 +746,9 @@ export class EngineService {
     this.deltaFps %= frameInterval
     this.renderer.clear()
     this.renderer.info.reset()
+    this.activeCamera.updateWorldMatrix(true, false)
+    this.renderer.render(this.skySvc.scene, this.activeCamera)
+    this.renderer.clearDepth()
     this.renderer.render(this.scene, this.activeCamera)
     this.remoteUsers.renderLabels(this.activeCamera)
     // Render build scene last
@@ -1004,7 +1006,7 @@ export class EngineService {
     this.activeCamera.getWorldPosition(this.cameraPosition)
     this.player.inWater.set(this.water?.position.y >= this.cameraPosition.y)
 
-    this.skySvc.group.position.copy(this.player.position)
+    this.skySvc.scene.position.copy(this.player.position)
     this.lightingSvc.updateDirLight(this.player.position)
 
     if (++this.coronaFrameCount % 3 === 0 && this.coronaObjects.size > 0) {

@@ -162,10 +162,11 @@ export function makeMeshToCurrentGroup(ctx: ParseContext): void {
     ctx.loadingPromises.push(...res.loadingPromises)
   }
 
-  const mesh = new Mesh(
-    ctx.currentBufferGeometry,
-    committed.map((res) => res.threeMat)
-  )
+  const materials = committed.map((res) => res.threeMat)
+  const mesh = new Mesh(ctx.currentBufferGeometry, materials)
+  if (materials.some((m) => m.opacity < 1)) {
+    mesh.renderOrder = 1
+  }
   mesh.userData.taggedMaterials = ctx.taggedMaterials
   ctx.currentGroup.add(mesh)
 
@@ -365,6 +366,9 @@ function addPrimitiveMesh(
   ctx.loadingPromises.push(...matRes.loadingPromises)
 
   const mesh = new Mesh(bufferGeometry, [matRes.threeMat])
+  if (matRes.threeMat.opacity < 1) {
+    mesh.renderOrder = 1
+  }
   mesh.userData.taggedMaterials = {}
   mesh.applyMatrix4(ctx.currentTransform)
   ctx.currentGroup.add(mesh)
