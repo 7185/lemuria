@@ -508,7 +508,6 @@ flat varying vec2 vCellOrigin;`
         terrainMesh.userData.pageX = xPage
         terrainMesh.userData.pageZ = zPage
         this.rebuildPageIndices(terrainMesh)
-        geometry.computeVertexNormals()
         terrainMesh.position.set(
           xPage * TERRAIN_PAGE_SIZE * 10,
           0,
@@ -875,7 +874,7 @@ flat varying vec2 vCellOrigin;`
       }
       southPositions.needsUpdate = true
       pages.south.geometry.computeVertexNormals()
-      this.updateTerrainBVH(pages.south)
+      this.refitTerrainBVH(pages.south)
     }
     if (pages.east) {
       const eastPositions = pages.east.geometry.getAttribute('position')
@@ -887,7 +886,7 @@ flat varying vec2 vCellOrigin;`
       }
       eastPositions.needsUpdate = true
       pages.east.geometry.computeVertexNormals()
-      this.updateTerrainBVH(pages.east)
+      this.refitTerrainBVH(pages.east)
     }
     if (pages.northWest) {
       const nwPositions = pages.northWest.geometry.getAttribute('position')
@@ -899,12 +898,12 @@ flat varying vec2 vCellOrigin;`
       sePositions.setY(nwCorner, positions.getY(0))
       sePositions.needsUpdate = true
       pages.southEast.geometry.computeVertexNormals()
-      this.updateTerrainBVH(pages.southEast)
+      this.refitTerrainBVH(pages.southEast)
     }
     if (pageModified) {
       positions.needsUpdate = true
-      page.geometry.computeVertexNormals()
     }
+    page.geometry.computeVertexNormals()
     this.updateTerrainBVH(page)
   }
 

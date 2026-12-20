@@ -42,6 +42,13 @@ export class LightingService {
   private readonly dirLight: DirectionalLight
   private readonly dirLightTargetObj: Object3D
   private readonly pointLights: PointLight[] = []
+  private readonly nearestLights: {
+    dist: number
+    obj: Group | null
+    x: number
+    y: number
+    z: number
+  }[] = []
   private readonly tmpObjPos = new Vector3()
 
   constructor() {
@@ -131,42 +138,58 @@ export class LightingService {
           light.intensity = 0
         }
       }
+      for (const slot of this.nearestLights) {
+        slot.obj = null
+      }
       return
     }
 
-    const seen: {dist: number; obj: Group; x: number; y: number; z: number}[] =
-      []
+    const maxLights = this.pointLights.length
+    let count = 0
     for (const obj of litObjects) {
       this.tmpObjPos.copy(obj.position).add(obj.parent!.parent!.position)
-      seen.push({
-        dist: playerPos.distanceToSquared(this.tmpObjPos),
-        obj,
-        x: this.tmpObjPos.x,
-        y: this.tmpObjPos.y,
-        z: this.tmpObjPos.z
-      })
+      const dist = playerPos.distanceToSquared(this.tmpObjPos)
+      if (count === maxLights && dist >= this.nearestLights[count - 1].dist) {
+        continue
+      }
+      let pos = count < maxLights ? count++ : maxLights - 1
+      while (pos > 0 && dist < this.nearestLights[pos - 1].dist) {
+        const dst = this.nearestLights[pos]
+        const src = this.nearestLights[pos - 1]
+        dst.dist = src.dist
+        dst.obj = src.obj
+        dst.x = src.x
+        dst.y = src.y
+        dst.z = src.z
+        pos--
+      }
+      const slot = this.nearestLights[pos]
+      slot.dist = dist
+      slot.obj = obj
+      slot.x = this.tmpObjPos.x
+      slot.y = this.tmpObjPos.y
+      slot.z = this.tmpObjPos.z
     }
-    seen.sort((a, b) => a.dist - b.dist)
 
     const now = Date.now()
-    for (let i = 0; i < this.pointLights.length; i++) {
+    for (let i = 0; i < maxLights; i++) {
       const light = this.pointLights[i]
-      const prop = seen[i]
-      if (prop == null) {
+      if (i >= count) {
         if (light.intensity !== 0) {
           light.intensity = 0
         }
         continue
       }
-      const fxFn = lightFxMap[prop.obj.userData.light?.fx]
+      const prop = this.nearestLights[i]
+      const fxFn = lightFxMap[prop.obj!.userData.light?.fx]
       const fx = fxFn ? fxFn(now, Math.random()) : 1
-      if (prop.obj.userData.coronaObj?.visible) {
-        prop.obj.userData.coronaObj.material.opacity = fx
+      if (prop.obj!.userData.coronaObj?.visible) {
+        prop.obj!.userData.coronaObj.material.opacity = fx
       }
       light.position.set(prop.x, prop.y, prop.z)
-      light.color.set(prop.obj.userData.light?.color ?? COLORS.white)
-      light.intensity = 2.5 * fx * (prop.obj.userData.light?.brightness ?? 0.5)
-      light.distance = prop.obj.userData.light?.radius ?? 10
+      light.color.set(prop.obj!.userData.light?.color ?? COLORS.white)
+      light.intensity = 2.5 * fx * (prop.obj!.userData.light?.brightness ?? 0.5)
+      light.distance = prop.obj!.userData.light?.radius ?? 10
     }
   }
 
@@ -175,11 +198,13 @@ export class LightingService {
       const light = this.pointLights.pop()!
       light.parent?.remove(light)
       light.dispose()
+      this.nearestLights.pop()
     }
     while (this.pointLights.length < length) {
       const light = new PointLight(COLORS.white, 0, 0.01, 0.2)
       this.pointLights.push(light)
       this.group.add(light)
+      this.nearestLights.push({dist: 0, obj: null, x: 0, y: 0, z: 0})
     }
   }
 }

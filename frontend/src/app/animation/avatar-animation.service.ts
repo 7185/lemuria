@@ -92,24 +92,21 @@ export class AvatarAnimationService {
     })
   }
 
-  async loadSequence(name: string, uri: string) {
+  loadSequence(name: string, uri: string) {
     if (this.sequences.has(name)) {
       return this.sequences.get(name)!
     }
-    try {
-      const seq: ParsedSequence = await parseSequence(
-        uri,
-        this.sequenceParserOpts
-      )
-      const parsedSeq = this.interpolate(this.toThree(seq))
-      this.sequences.set(name, Promise.resolve(parsedSeq))
-      return parsedSeq
-    } catch (_) {
-      // This sequence name is considered invalid, so keeping a null entry in the registry map
-      // ensures the service won't try to load it each time it is referenced
-      this.sequences.set(name, null)
-      return null
-    }
+    const seqPromise = parseSequence(uri, this.sequenceParserOpts)
+      .then((seq: ParsedSequence) => this.interpolate(this.toThree(seq)))
+      .catch(() => {
+        // Cache null so invalid sequence names aren't re-fetched
+        if (this.sequences.get(name) === seqPromise) {
+          this.sequences.set(name, null)
+        }
+        return null
+      })
+    this.sequences.set(name, seqPromise)
+    return seqPromise
   }
 
   getAvatarAnimationManager(
@@ -155,24 +152,28 @@ export class AvatarAnimationService {
     explicit: Map<string, string>,
     extension: string
   ) {
+    const basePath = this.propSvc.path()
     const loadMap = async (entries: Map<string, string>) => {
-      const sequences = new Map<string, ThreeSequence | null>()
-      for (const [key, filename] of entries) {
-        sequences.set(
-          key,
-          await this.loadSequence(
-            filename,
-            `${this.propSvc.path()}/seqs/${filename}${extension}`
-          )
+      const pairs = await Promise.all(
+        [...entries].map(
+          async ([key, filename]) =>
+            [
+              key,
+              await this.loadSequence(
+                filename,
+                `${basePath}/seqs/${filename}${extension}`
+              )
+            ] as const
         )
-      }
-      return sequences
+      )
+      return new Map<string, ThreeSequence | null>(pairs)
     }
 
-    return new AvatarAnimationManager(
-      await loadMap(implicit),
-      await loadMap(explicit)
-    )
+    const [implicitMap, explicitMap] = await Promise.all([
+      loadMap(implicit),
+      loadMap(explicit)
+    ])
+    return new AvatarAnimationManager(implicitMap, explicitMap)
   }
 
   private toThree(sequence: ParsedSequence): ThreeSequence {

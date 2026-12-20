@@ -699,7 +699,9 @@ export class EngineService {
     this.lodCamera.rotation.copy(this.player.rotation)
     this.lodCamera.updateMatrixWorld(true)
 
-    for (const lod of this.objectsNode.children as LOD[]) {
+    const lods =
+      newChunk != null ? [newChunk] : (this.objectsNode.children as LOD[])
+    for (const lod of lods) {
       const oldLevel = lod.getCurrentLevel()
       lod.update(this.lodCamera)
       const newLevel = lod.getCurrentLevel()
